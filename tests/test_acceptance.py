@@ -1,0 +1,85 @@
+"""Acceptance test: segment sample/prepared.wav and compare with sample/manifest.json.
+
+The manifest is a padded, merged segmentation envelope built from the AMI human
+annotation, not raw frame-level VAD truth. The test therefore checks two views:
+
+- planned segments (raw segments passed through the manifest's planner:
+  30 s maximum, 2 s merge gap, 0.5 s padding) for overlap with the manifest;
+- raw FireRedVAD segments for endpoint agreement.
+
+Gates (tests/vad_eval.py DEFAULT_GATES): precision >= 0.98, recall >= 0.85,
+F1 >= 0.90, silence recall >= 0.50, every manifest segment covered >= 0.70,
+and no raw endpoint farther than 1.5 s from its reference.
+
+The test is skipped when the sample or the inference program is missing.
+Run scripts/fetch_sample.sh and scripts/setup.sh first.
+"""
+
+import json
+from pathlib import Path
+import sys
+import unittest
+
+from firered_vad_ncnn.run import DEFAULT_EXECUTABLE, detect_speech
+from segment_planner import plan_segments
+from vad_eval import DEFAULT_GATES, evaluate_intervals
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WAV = ROOT / "sample" / "prepared.wav"
+MANIFEST = ROOT / "sample" / "manifest.json"
+
+
+@unittest.skipUnless(WAV.is_file() and MANIFEST.is_file(),
+                     "sample/ is missing; run scripts/fetch_sample.sh")
+@unittest.skipUnless(DEFAULT_EXECUTABLE.is_file(),
+                     "build/firered_vad is missing; run scripts/setup.sh")
+class SampleManifestAcceptanceTest(unittest.TestCase):
+    def test_segments_match_manifest(self):
+        with MANIFEST.open() as handle:
+            manifest = json.load(handle)
+        sample_rate = manifest["audio"]["sample_rate_hz"]
+        total_samples = manifest["audio"]["total_samples"]
+        references = [(s["start_sample"], s["end_sample"]) for s in manifest["segments"]]
+
+        segments = detect_speech(WAV)
+        raw = [(round(start * sample_rate), round(end * sample_rate)) for start, end in segments]
+
+        raw_comparison = evaluate_intervals(
+            raw, references, total_samples=total_samples, sample_rate=sample_rate)
+        planned = plan_segments(
+            raw,
+            total_samples=total_samples,
+            max_segment_samples=30 * sample_rate,
+            merge_gap_samples=2 * sample_rate,
+            padding_samples=sample_rate // 2,
+        )
+        planned_gates = dict(DEFAULT_GATES, max_endpoint_error_seconds=None)
+        planned_comparison = evaluate_intervals(
+            planned, references, total_samples=total_samples,
+            sample_rate=sample_rate, gates=planned_gates)
+
+        failures = list(planned_comparison["fail_reasons"])
+        boundary_limit = DEFAULT_GATES["max_endpoint_error_seconds"]
+        if raw_comparison["max_endpoint_error_seconds"] > boundary_limit:
+            failures.append("raw_max_endpoint_error_seconds {:.3f} > {:.3f}".format(
+                raw_comparison["max_endpoint_error_seconds"], boundary_limit))
+
+        summary = (
+            "segments={} precision={:.4f} recall={:.4f} f1={:.4f} "
+            "silence_recall={:.4f} min_coverage={:.4f} raw_max_endpoint_error={:.3f}s"
+        ).format(
+            len(segments),
+            planned_comparison["precision"],
+            planned_comparison["recall"],
+            planned_comparison["f1"],
+            planned_comparison["silence_recall"],
+            planned_comparison["min_segment_coverage"],
+            raw_comparison["max_endpoint_error_seconds"],
+        )
+        sys.stderr.write("\n  " + summary + "\n")
+        self.assertEqual(failures, [], summary)
+
+
+if __name__ == "__main__":
+    unittest.main()

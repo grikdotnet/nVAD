@@ -1,0 +1,27 @@
+FireRedVAD NCNN non-streaming runtime
+Copyright 2026 Grigori Kochanov
+
+This project is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project includes third-party material:
+
+1. FireRedVAD (model weights, CMVN statistics, model code, NCNN runtime parts)
+   Copyright 2026 Xiaohongshu (FireRedTeam)
+   License: Apache License 2.0 (LICENSES/FireRedVAD-Apache-2.0.txt)
+   Source: https://github.com/FireRedTeam/FireRedVAD
+           https://huggingface.co/FireRedTeam/FireRedVAD
+   Files:  model/ (NCNN conversion of the FireRedVAD VAD weights and CMVN;
+             the original weights are downloaded to model/pytorch/, not included)
+           firered_vad_ncnn/fireredvad/ (model definition)
+           src/frontend/ (WAV reader, FFT and fbank frontend;
+             originally by Binbin Zhang, 2017)
+
+2. AMI Meeting Corpus excerpt (not in git: GitHub release sample-v1,
+   downloaded to sample/ by scripts/fetch_sample.sh)
+   Copyright AMI Consortium
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+            https://creativecommons.org/licenses/by/4.0/
+   Source: https://groups.inf.ed.ac.uk/ami/corpus/
+   Changes: two-minute excerpt of meeting EN2003a (Mix-Headset), converted to
+            mono 16 kHz 16-bit PCM, with reference segmentation derived from
+            the AMI annotation (manifest.json). See sample/source.json.

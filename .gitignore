@@ -1,0 +1,22 @@
+# OS and editor files, Python venv, caches
+.*
+!.gitignore
+!.gitattributes
+
+__pycache__/
+*.pyc
+
+# Build directory: CMake build, NCNN sources, conversion intermediates
+build/
+
+# Built NCNN install (scripts/build_ncnn.sh)
+runtime/ncnn/
+
+# Original FireRedVAD weights: kept locally, downloaded by scripts/convert_model.sh
+model/pytorch/
+
+# Private working notes
+docs/plans/
+
+# AMI sample: downloaded from the GitHub release by scripts/fetch_sample.sh
+sample/

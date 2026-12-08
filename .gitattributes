@@ -1,0 +1,6 @@
+# Model weights, converted models and audio are stored directly in git (no LFS).
+*.pth.tar binary
+*.ark binary
+*.bin binary
+*.wav binary
+*.sh text eol=lf
