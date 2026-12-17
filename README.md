@@ -8,7 +8,7 @@ The model weights are included in `model/`.
 
 ## One-command setup
 
-Prerequisites: macOS or Linux, a C++ compiler, CMake 3.10+, Python 3.9+,
+Prerequisites: macOS or Linux, a C++ compiler, CMake 3.13+, Python 3.9+,
 `curl`, and `unzip`. The runtime tools use only the Python standard library.
 
 ```sh
@@ -24,35 +24,13 @@ GitHub release `sample-v1` into `sample/` and checks SHA-256. The sample is not 
 in git.
 
 `scripts/setup.sh` builds NCNN into `runtime/ncnn/` (once), builds the inference
-program `build/firered_vad`, and runs the tests. Without the sample, the
-acceptance test is skipped.
+program `build/firered_vad` and the C++ unit tests, and runs all tests.
+Without the sample, the acceptance test is skipped.
 
-## Acceptance test
+## Testing
 
-`tests/test_acceptance.py` runs `detect_speech` on `sample/prepared.wav` and
-compares the segments with `sample/manifest.json`. The manifest is a padded,
-merged segmentation envelope built from the AMI human annotation, not raw
-frame-level VAD truth. The test therefore checks two views:
-
-- planned segments: raw segments passed through the manifest's planner
-  (30 s maximum, 2 s merge gap, 0.5 s padding), for overlap with the manifest;
-- raw segments, for endpoint agreement.
-
-The test passes when:
-
-- precision >= 0.98, recall >= 0.85, and F1 >= 0.90;
-- silence recall >= 0.50, which rejects an always-speech result;
-- every manifest segment is covered by at least 0.70;
-- no raw segment endpoint is farther than 1.5 seconds from its reference.
-
-The current result: precision 0.9974, recall 0.9857, F1 0.9915, silence
-recall 0.9193. Run the tests alone with:
-
-```sh
-python3 -m unittest discover -s tests -v
-```
-
-Set `PYTHON` environment variable to use another interpreter.
+See [docs/testing.md](docs/testing.md): C++ unit tests, Python unit tests,
+integration and acceptance tests, and the sanitizer build with leak check.
 
 ## Usage
 
@@ -68,7 +46,7 @@ build/firered_vad <model.param> <model.bin> <cmvn_means.bin> <cmvn_istd.bin> <wa
 | `model.bin` | NCNN model weights: `model/firered_vad_non_stream.ncnn.bin` |
 | `cmvn_means.bin` | CMVN means: `model/cmvn_means.bin` |
 | `cmvn_istd.bin` | CMVN inverse standard deviations: `model/cmvn_istd.bin` |
-| `wav_file` | Input audio: WAV, 16 kHz. Other sample rates print a warning. |
+| `wav_file` | Input audio: WAV, 16 kHz; PCM 8/16/32-bit or float 32-bit; several channels are averaged to mono. Other sample rates print a warning. |
 | `--probabilities-only` | Optional, 6th argument. Prints `<frame>\t<probability>` lines only. |
 
 The program prints one line per 10 ms frame with the speech probability.
@@ -203,7 +181,7 @@ NCNN_ROOT=/path/to/ncnn/install sh scripts/setup.sh
 The model uses the `Gemm` and `ConvolutionDepthWise1D` layers, so older NCNN
 releases may fail to load it. NCNN `20260113` and `20261020` produce the same
 result on the sample. To check another version, build against it and run the
-acceptance test.
+[acceptance test](docs/testing.md#acceptance-test).
 
 ## NCNN model conversion (to reproduce)
 

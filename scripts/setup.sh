@@ -28,6 +28,8 @@ fi
 cmake -S "$ROOT_DIR" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release $CMAKE_NCNN_ARGS
 cmake --build "$BUILD_DIR" -- -j"${JOBS:-$(getconf _NPROCESSORS_ONLN || echo 4)}"
 
+ctest --test-dir "$BUILD_DIR" --output-on-failure
+
 cd "$ROOT_DIR"
 "$PYTHON_BIN" -m unittest discover -s tests -v
 if [ ! -f sample/prepared.wav ] || [ ! -f sample/manifest.json ]; then

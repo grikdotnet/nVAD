@@ -7,36 +7,10 @@
 #include "net.h"
 #include "frontend/wav.h"
 #include "frontend/fbank.h"
+#include "cmvn.h"
 
-static bool load_binary_vector(const char* path, std::vector<float>& vec)
-{
-    FILE* fp = fopen(path, "rb");
-    if (!fp) return false;
-    fseek(fp, 0, SEEK_END);
-    long size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    int dim = size / sizeof(float);
-    vec.resize(dim);
-    fread(vec.data(), sizeof(float), dim, fp);
-    fclose(fp);
-    return true;
-}
-
-static void apply_cmvn(const std::vector<float>& means,
-                       const std::vector<float>& istd,
-                       std::vector<float>& feat,
-                       int num_frames, int feat_dim)
-{
-    if (means.size() < (size_t)feat_dim || istd.size() < (size_t)feat_dim) return;
-    for (int t = 0; t < num_frames; ++t)
-    {
-        float* f = feat.data() + t * feat_dim;
-        for (int d = 0; d < feat_dim; ++d)
-        {
-            f[d] = (f[d] - means[d]) * istd[d];
-        }
-    }
-}
+using vad::apply_cmvn;
+using vad::load_binary_vector;
 
 int main(int argc, char** argv)
 {

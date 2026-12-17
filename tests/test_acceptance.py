@@ -16,6 +16,7 @@ Run scripts/fetch_sample.sh and scripts/setup.sh first.
 """
 
 import json
+import os
 from pathlib import Path
 import sys
 import unittest
@@ -28,12 +29,14 @@ from vad_eval import DEFAULT_GATES, evaluate_intervals
 ROOT = Path(__file__).resolve().parents[1]
 WAV = ROOT / "sample" / "prepared.wav"
 MANIFEST = ROOT / "sample" / "manifest.json"
+# FIRERED_VAD_EXECUTABLE selects another build, e.g. the sanitizer build.
+EXECUTABLE = Path(os.environ.get("FIRERED_VAD_EXECUTABLE", DEFAULT_EXECUTABLE))
 
 
 @unittest.skipUnless(WAV.is_file() and MANIFEST.is_file(),
                      "sample/ is missing; run scripts/fetch_sample.sh")
-@unittest.skipUnless(DEFAULT_EXECUTABLE.is_file(),
-                     "build/firered_vad is missing; run scripts/setup.sh")
+@unittest.skipUnless(EXECUTABLE.is_file(),
+                     "{} is missing; run scripts/setup.sh".format(EXECUTABLE))
 class SampleManifestAcceptanceTest(unittest.TestCase):
     def test_segments_match_manifest(self):
         with MANIFEST.open() as handle:
@@ -42,7 +45,7 @@ class SampleManifestAcceptanceTest(unittest.TestCase):
         total_samples = manifest["audio"]["total_samples"]
         references = [(s["start_sample"], s["end_sample"]) for s in manifest["segments"]]
 
-        segments = detect_speech(WAV)
+        segments = detect_speech(WAV, executable=EXECUTABLE)
         raw = [(round(start * sample_rate), round(end * sample_rate)) for start, end in segments]
 
         raw_comparison = evaluate_intervals(

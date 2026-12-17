@@ -8,6 +8,7 @@ __pycache__/
 
 # Build directory: CMake build, NCNN sources, conversion intermediates
 build/
+build-sanitize/
 
 # Built NCNN install (scripts/build_ncnn.sh)
 runtime/ncnn/
