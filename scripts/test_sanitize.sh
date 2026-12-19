@@ -102,11 +102,7 @@ EOF
     fi
   }
   run_leaks unit_tests "$PLAIN_DIR/firered_vad_unit_tests"
-  run_leaks firered_vad "$PLAIN_DIR/firered_vad" \
-    "$ROOT_DIR/model/firered_vad_non_stream.ncnn.param" \
-    "$ROOT_DIR/model/firered_vad_non_stream.ncnn.bin" \
-    "$ROOT_DIR/model/cmvn_means.bin" "$ROOT_DIR/model/cmvn_istd.bin" \
-    "$WAV" --probabilities-only
+  run_leaks firered_vad "$PLAIN_DIR/firered_vad" "$WAV" --probabilities-only
 fi
 
 echo "[sanitize] All sanitizer checks passed"

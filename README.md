@@ -37,46 +37,83 @@ integration and acceptance tests, and the sanitizer build with leak check.
 ### Inference program
 
 ```
-build/firered_vad <model.param> <model.bin> <cmvn_means.bin> <cmvn_istd.bin> <wav_file> [--probabilities-only]
+build/firered_vad <wav_file> [options]
 ```
 
-| Parameter | Description |
-|---|---|
-| `model.param` | NCNN model structure: `model/firered_vad_non_stream.ncnn.param` |
-| `model.bin` | NCNN model weights: `model/firered_vad_non_stream.ncnn.bin` |
-| `cmvn_means.bin` | CMVN means: `model/cmvn_means.bin` |
-| `cmvn_istd.bin` | CMVN inverse standard deviations: `model/cmvn_istd.bin` |
-| `wav_file` | Input audio: WAV, 16 kHz; PCM 8/16/32-bit or float 32-bit; several channels are averaged to mono. Other sample rates print a warning. |
-| `--probabilities-only` | Optional, 6th argument. Prints `<frame>\t<probability>` lines only. |
+The program is one binary: NCNN, the model and the CMVN statistics are inside
+it, and it reads only the WAV file. Run `build/firered_vad --help` for this text:
+
+```
+Usage: firered_vad <wav_file> [options]
+
+Arguments:
+  wav_file                   16 kHz mono 16-bit PCM WAV
+Options:
+  --probabilities-only       print "<frame>\t<probability>" lines only
+  --no-gain                  turn the gain off
+  --target=DBFS              target level (default -23)
+  --silence-threshold=DBFS   no gain below this level (default -70)
+  --attack-ms=MS             gain decrease time (default 100)
+  --release-ms=MS            gain increase time (default 500)
+  --max-gain=DB              gain cap (default 30)
+Example:
+  firered_vad sample/prepared.wav --probabilities-only
+```
+
+| Parameter | Default | Description |
+|---|---|---|
+| `wav_file` | required | Input audio: WAV, 16 kHz; PCM 8/16/32-bit or float 32-bit; several channels are averaged to mono. Other sample rates print a warning. |
+| `--probabilities-only` | off | Prints `<frame>\t<probability>` lines only. |
+| `--no-gain` | gain on | Turns the gain off. Cannot be combined with the five settings below. |
+| `--target=DBFS` | `-23` | Target frame level in dBFS (RMS), at most 0. |
+| `--silence-threshold=DBFS` | `-70` | Frames below this level get no gain; must be below `--target`. |
+| `--attack-ms=MS` | `100` | Time for the gain to decrease, greater than 0. |
+| `--release-ms=MS` | `500` | Time for the gain to increase, greater than 0. |
+| `--max-gain=DB` | `30` | Largest gain in dB, at least 0. |
+
+A setting takes its value after `=` or in the next argument (`--max-gain 20`).
+Options may follow the WAV path in any order. An unknown or repeated option, a
+missing or invalid value, or a second positional argument prints an error and
+the help, and the program exits with status 1.
+
+The gain is on by default. It raises quiet input toward the target level
+(it never lowers loud input) by adding a gain per 10 ms frame to the features;
+the WAV is not changed. Use `--no-gain` for the plain model output.
 
 The program prints one line per 10 ms frame with the speech probability.
 A frame with probability above 0.5 is marked `SPEECH`. The program does not
 merge frames into segments; `firered_vad_ncnn.run` does that.
 
+The model is embedded when the program is built. To use another model, put
+the four files with the same names as in `model/` into a directory and
+configure with `-DFIRERED_MODEL_DIR=<dir>`.
+
 Default output:
 
 ```sh
-build/firered_vad \
-  model/firered_vad_non_stream.ncnn.param model/firered_vad_non_stream.ncnn.bin \
-  model/cmvn_means.bin model/cmvn_istd.bin sample/prepared.wav
+build/firered_vad sample/prepared.wav
 ```
 
 ```
-Frame    0: time=0.000s, confidence=0.0344543457, silence
-Frame    1: time=0.010s, confidence=0.0266876221, silence
+Frame    0: time=0.000s, confidence=0.00465393066, silence
+Frame    1: time=0.010s, confidence=0.0037727356, silence
 ```
 
 Probabilities only:
 
 ```sh
-build/firered_vad \
-  model/firered_vad_non_stream.ncnn.param model/firered_vad_non_stream.ncnn.bin \
-  model/cmvn_means.bin model/cmvn_istd.bin sample/prepared.wav --probabilities-only
+build/firered_vad sample/prepared.wav --probabilities-only
 ```
 
 ```
-0	0.0344543457
-1	0.0266876221
+0	0.00465393066
+1	0.0037727356
+```
+
+Without the gain:
+
+```sh
+build/firered_vad sample/prepared.wav --probabilities-only --no-gain
 ```
 
 ### Segmentation
@@ -92,8 +129,8 @@ python3 -m firered_vad_ncnn.run <wav_file> [options]
 | Parameter | Default | Description |
 |---|---|---|
 | `wav_file` | required | Input audio: WAV, 16 kHz, mono, 16-bit PCM |
-| `--model-dir` | `model` | Directory with the four model files |
 | `--executable` | `build/firered_vad` | Inference program |
+| `--gain` / `--no-gain` | gain on | Raise the level of quiet input (passed to the program) |
 | `--json` | off | Print JSON with the options and segments instead of text |
 
 Segmentation options. The defaults are FireRedVAD's non-streaming defaults.
@@ -116,9 +153,9 @@ python3 -m firered_vad_ncnn.run sample/prepared.wav
 ```
 
 ```
-0.240	3.330
-4.340	6.580
-7.940	8.500
+0.230	3.370
+4.300	6.660
+7.930	8.830
 ```
 
 ```sh
@@ -128,10 +165,10 @@ python3 -m firered_vad_ncnn.run sample/prepared.wav --threshold 0.6 --padding 0.
 ```
 {
   "wav": "sample/prepared.wav",
-  "options": {"threshold": 0.6, "smooth_window": 5, "min_speech": 0.2, "min_silence": 0.2, "max_speech": 20.0, "merge_silence": 0.5, "padding": 0.2},
+  "options": {"threshold": 0.6, "smooth_window": 5, "min_speech": 0.2, "min_silence": 0.2, "max_speech": 20.0, "merge_silence": 0.5, "padding": 0.2, "gain": true},
   "segments": [
-    [0.06, 3.5],
-    [4.16, 6.75],
+    [0.04, 3.54],
+    [4.12, 6.82],
     ...
   ]
 }
@@ -149,8 +186,12 @@ from firered_vad_ncnn.run import detect_speech
 segments = detect_speech("my.wav", padding=0.2, merge_silence=0.5)
 ```
 
-`model_dir` and `executable` default to `model/` and `build/firered_vad` in
-this repository.
+`executable` defaults to `build/firered_vad` in this repository. `gain=False`
+turns the gain off:
+
+```python
+segments = detect_speech("my.wav", gain=False)
+```
 
 ## Building with existing NCNN
 
@@ -170,6 +211,8 @@ The root `CMakeLists.txt` may build with NCNN runtime provided instead of downlo
 3. The NCNN install in `runtime/ncnn/`, built by `scripts/build_ncnn.sh`.
 4. An install prefix under `NCNN_ROOT` with `include/` and `lib/libncnn.*` but
    no CMake config files.
+
+NCNN must be a static library: configuration fails when it finds a shared one.
 
 `scripts/setup.sh` runs `scripts/build_ncnn.sh` (NCNN `20261020`) only when
 neither `NCNN_ROOT` nor `ncnn_DIR` is set and `runtime/ncnn/` is empty:

@@ -1,11 +1,15 @@
-"""Acceptance test: segment sample/prepared.wav and compare with sample/manifest.json.
+"""Acceptance test: segment sample/prepared.wav and compare with the references.
 
 The manifest is a padded, merged segmentation envelope built from the AMI human
-annotation, not raw frame-level VAD truth. The test therefore checks two views:
+annotation, not raw frame-level VAD truth, and it splits continuous speech at
+1:14.57 and 1:41.71. The test therefore checks two views:
 
 - planned segments (raw segments passed through the manifest's planner:
-  30 s maximum, 2 s merge gap, 0.5 s padding) for overlap with the manifest;
-- raw FireRedVAD segments for endpoint agreement.
+  30 s maximum, 2 s merge gap, 0.5 s padding) against sample/manifest.json;
+- raw FireRedVAD segments for endpoint agreement against
+  tests/data/prepared_segments.json: the raw segments of this program with the
+  default gain, checked by listening. If the defaults or the model change, make
+  that file again and check it by listening.
 
 Gates (tests/vad_eval.py DEFAULT_GATES): precision >= 0.98, recall >= 0.85,
 F1 >= 0.90, silence recall >= 0.50, every manifest segment covered >= 0.70,
@@ -29,6 +33,7 @@ from vad_eval import DEFAULT_GATES, evaluate_intervals
 ROOT = Path(__file__).resolve().parents[1]
 WAV = ROOT / "sample" / "prepared.wav"
 MANIFEST = ROOT / "sample" / "manifest.json"
+RAW_REFERENCE = ROOT / "tests" / "data" / "prepared_segments.json"
 # FIRERED_VAD_EXECUTABLE selects another build, e.g. the sanitizer build.
 EXECUTABLE = Path(os.environ.get("FIRERED_VAD_EXECUTABLE", DEFAULT_EXECUTABLE))
 
@@ -45,11 +50,15 @@ class SampleManifestAcceptanceTest(unittest.TestCase):
         total_samples = manifest["audio"]["total_samples"]
         references = [(s["start_sample"], s["end_sample"]) for s in manifest["segments"]]
 
+        with RAW_REFERENCE.open() as handle:
+            raw_references = [(s["start_sample"], s["end_sample"])
+                              for s in json.load(handle)["segments"]]
+
         segments = detect_speech(WAV, executable=EXECUTABLE)
         raw = [(round(start * sample_rate), round(end * sample_rate)) for start, end in segments]
 
         raw_comparison = evaluate_intervals(
-            raw, references, total_samples=total_samples, sample_rate=sample_rate)
+            raw, raw_references, total_samples=total_samples, sample_rate=sample_rate)
         planned = plan_segments(
             raw,
             total_samples=total_samples,

@@ -10,6 +10,8 @@ __pycache__/
 build/
 build-sanitize/
 
+experiments/
+
 # Built NCNN install (scripts/build_ncnn.sh)
 runtime/ncnn/
 

@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "description": "Raw speech segments of sample/prepared.wav found by firered_vad with the default gain (target -23 dBFS, silence -70 dBFS, attack 100 ms, release 500 ms, max gain 30 dB), checked by listening. Reference for raw endpoint agreement in tests/test_acceptance.py.",
+  "audio": {
+    "path": "prepared.wav",
+    "sample_rate_hz": 16000,
+    "channels": 1,
+    "sample_format": "pcm_s16le",
+    "total_samples": 1920000
+  },
+  "segments": [
+    {
+      "index": 0,
+      "start_sample": 3680,
+      "end_sample": 53920
+    },
+    {
+      "index": 1,
+      "start_sample": 68800,
+      "end_sample": 106560
+    },
+    {
+      "index": 2,
+      "start_sample": 126880,
+      "end_sample": 141280
+    },
+    {
+      "index": 3,
+      "start_sample": 148960,
+      "end_sample": 171200
+    },
+    {
+      "index": 4,
+      "start_sample": 173440,
+      "end_sample": 221920
+    },
+    {
+      "index": 5,
+      "start_sample": 226080,
+      "end_sample": 332640
+    },
+    {
+      "index": 6,
+      "start_sample": 369920,
+      "end_sample": 490560
+    },
+    {
+      "index": 7,
+      "start_sample": 507680,
+      "end_sample": 529440
+    },
+    {
+      "index": 8,
+      "start_sample": 532800,
+      "end_sample": 619360
+    },
+    {
+      "index": 9,
+      "start_sample": 676480,
+      "end_sample": 698400
+    },
+    {
+      "index": 10,
+      "start_sample": 708000,
+      "end_sample": 778080
+    },
+    {
+      "index": 11,
+      "start_sample": 780640,
+      "end_sample": 804480
+    },
+    {
+      "index": 12,
+      "start_sample": 825280,
+      "end_sample": 1000320
+    },
+    {
+      "index": 13,
+      "start_sample": 1019200,
+      "end_sample": 1031520
+    },
+    {
+      "index": 14,
+      "start_sample": 1034400,
+      "end_sample": 1064480
+    },
+    {
+      "index": 15,
+      "start_sample": 1073600,
+      "end_sample": 1114080
+    },
+    {
+      "index": 16,
+      "start_sample": 1143840,
+      "end_sample": 1176320
+    },
+    {
+      "index": 17,
+      "start_sample": 1178240,
+      "end_sample": 1189120
+    },
+    {
+      "index": 18,
+      "start_sample": 1203520,
+      "end_sample": 1277760
+    },
+    {
+      "index": 19,
+      "start_sample": 1279680,
+      "end_sample": 1352000
+    },
+    {
+      "index": 20,
+      "start_sample": 1362560,
+      "end_sample": 1424320
+    },
+    {
+      "index": 21,
+      "start_sample": 1429920,
+      "end_sample": 1530400
+    },
+    {
+      "index": 22,
+      "start_sample": 1553600,
+      "end_sample": 1574080
+    },
+    {
+      "index": 23,
+      "start_sample": 1576320,
+      "end_sample": 1628480
+    },
+    {
+      "index": 24,
+      "start_sample": 1630080,
+      "end_sample": 1640480
+    },
+    {
+      "index": 25,
+      "start_sample": 1644480,
+      "end_sample": 1773600
+    },
+    {
+      "index": 26,
+      "start_sample": 1778720,
+      "end_sample": 1831040
+    },
+    {
+      "index": 27,
+      "start_sample": 1833120,
+      "end_sample": 1840800
+    },
+    {
+      "index": 28,
+      "start_sample": 1844480,
+      "end_sample": 1881120
+    },
+    {
+      "index": 29,
+      "start_sample": 1882560,
+      "end_sample": 1918240
+    }
+  ]
+}

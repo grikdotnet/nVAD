@@ -1,31 +1,184 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include <vector>
+#include <cctype>
 #include <cmath>
 
 #include "net.h"
 #include "frontend/wav.h"
 #include "frontend/fbank.h"
 #include "cmvn.h"
+#include "feature_gain.h"
+#include "model_data.h"
 
 using vad::apply_cmvn;
-using vad::load_binary_vector;
+
+namespace {
+
+const char kHelp[] =
+    "Usage: %s <wav_file> [options]\n"
+    "\n"
+    "Arguments:\n"
+    "  wav_file                   16 kHz mono 16-bit PCM WAV\n"
+    "Options:\n"
+    "  --probabilities-only       print \"<frame>\\t<probability>\" lines only\n"
+    "  --no-gain                  turn the gain off\n"
+    "  --target=DBFS              target level (default -23)\n"
+    "  --silence-threshold=DBFS   no gain below this level (default -70)\n"
+    "  --attack-ms=MS             gain decrease time (default 100)\n"
+    "  --release-ms=MS            gain increase time (default 500)\n"
+    "  --max-gain=DB              gain cap (default 30)\n"
+    "Example:\n"
+    "  %s sample/prepared.wav --probabilities-only\n";
+
+// Program name for the help: the last part of argv[0].
+const char* ProgramName(const char* argv0)
+{
+    const char* slash = strrchr(argv0, '/');
+    const char* backslash = strrchr(argv0, '\\');
+    if (backslash && (!slash || backslash > slash)) slash = backslash;
+    return slash ? slash + 1 : argv0;
+}
+
+void PrintHelp(const char* argv0)
+{
+    printf(kHelp, ProgramName(argv0), ProgramName(argv0));
+}
+
+// Prints "error: <argument>: <reason>" and the help; returns the exit code.
+int OptionError(const char* argv0, const std::string& argument, const char* reason)
+{
+    fprintf(stderr, "error: %s: %s\n", argument.c_str(), reason);
+    PrintHelp(argv0);
+    return 1;
+}
+
+// Parses the whole string as a finite number.
+bool ParseNumber(const char* text, double* value)
+{
+    if (!*text || isspace((unsigned char)*text)) return false;
+    char* end = NULL;
+    errno = 0;
+    double v = strtod(text, &end);
+    if (*end != '\0' || !std::isfinite(v)) return false;
+    *value = v;
+    return true;
+}
+
+struct GainOption
+{
+    const char* name;
+    double vad::FeatureGainSettings::*field;
+    bool seen;
+    std::string argument;  // as written, for error messages
+};
+
+}  // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc < 6)
+    if (argc == 2 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0))
     {
-        printf("Usage: %s <model.param> <model.bin> <cmvn_means.bin> <cmvn_istd.bin> <wav_file> [--probabilities-only]\n", argv[0]);
+        PrintHelp(argv[0]);
+        return 0;
+    }
+    if (argc < 2 || argv[1][0] == '-')
+    {
+        PrintHelp(argv[0]);
         return 1;
     }
 
-    const char* model_param = argv[1];
-    const char* model_bin   = argv[2];
-    const char* cmvn_means  = argv[3];
-    const char* cmvn_istd   = argv[4];
-    const char* wav_file    = argv[5];
-    const bool probabilities_only = argc >= 7 && strcmp(argv[6], "--probabilities-only") == 0;
+    const char* wav_file = argv[1];
+    bool probabilities_only = false;
+    bool probabilities_seen = false, no_gain = false, no_gain_seen = false;
+    vad::FeatureGainSettings gain;
+    GainOption settings[] = {
+        {"--target", &vad::FeatureGainSettings::target_db, false, ""},
+        {"--silence-threshold", &vad::FeatureGainSettings::silence_threshold_db, false, ""},
+        {"--attack-ms", &vad::FeatureGainSettings::attack_ms, false, ""},
+        {"--release-ms", &vad::FeatureGainSettings::release_ms, false, ""},
+        {"--max-gain", &vad::FeatureGainSettings::max_gain_db, false, ""},
+    };
+    for (int i = 2; i < argc; ++i)
+    {
+        const std::string arg = argv[i];
+        if (arg == "--probabilities-only" || arg == "--no-gain")
+        {
+            bool& seen = arg == "--no-gain" ? no_gain_seen : probabilities_seen;
+            if (seen) return OptionError(argv[0], arg, "repeated option");
+            seen = true;
+            (arg == "--no-gain" ? no_gain : probabilities_only) = true;
+            continue;
+        }
+        GainOption* option = NULL;
+        const char* value = NULL;
+        std::string shown = arg;
+        for (GainOption& candidate : settings)
+        {
+            const size_t len = strlen(candidate.name);
+            if (arg == candidate.name)
+            {
+                option = &candidate;
+                if (i + 1 >= argc) return OptionError(argv[0], arg, "missing value");
+                value = argv[++i];
+                shown = arg + " " + value;
+                break;
+            }
+            if (arg.compare(0, len, candidate.name) == 0 && arg[len] == '=')
+            {
+                option = &candidate;
+                value = argv[i] + len + 1;
+                break;
+            }
+        }
+        if (!option) return OptionError(argv[0], arg, "unknown option");
+        if (option->seen) return OptionError(argv[0], shown, "repeated option");
+        double number = 0;
+        if (!ParseNumber(value, &number))
+            return OptionError(argv[0], shown, "not a finite number");
+        option->seen = true;
+        option->argument = shown;
+        gain.*(option->field) = number;
+    }
+    if (no_gain)
+    {
+        for (const GainOption& option : settings)
+            if (option.seen)
+                return OptionError(argv[0], option.argument, "cannot be used with --no-gain");
+    }
+    else if (!vad::ValidateFeatureGainSettings(gain))
+    {
+        // Name the first setting that is out of range.
+        const char* reason = "out of range";
+        if (gain.target_db > 0)
+            return OptionError(argv[0], settings[0].seen ? settings[0].argument : "--target",
+                               "must be at most 0");
+        if (gain.silence_threshold_db >= gain.target_db)
+            return OptionError(argv[0], settings[1].seen ? settings[1].argument
+                                                          : (settings[0].seen ? settings[0].argument : "--silence-threshold"),
+                               "must be below the target level");
+        if (gain.attack_ms <= 0)
+            return OptionError(argv[0], settings[2].argument, "must be greater than 0");
+        if (gain.release_ms <= 0)
+            return OptionError(argv[0], settings[3].argument, "must be greater than 0");
+        if (gain.max_gain_db < 0)
+            return OptionError(argv[0], settings[4].argument, "must be at least 0");
+        return OptionError(argv[0], argv[1], reason);
+    }
+
+    // A missing file gets its own message; other errors come from the reader.
+    {
+        FILE* fp = fopen(wav_file, "rb");
+        if (!fp && errno == ENOENT)
+        {
+            fprintf(stderr, "error: %s: file not found\n", wav_file);
+            return 1;
+        }
+        if (fp) fclose(fp);
+    }
 
     // Load audio
     vad::WavReader reader;
@@ -56,30 +209,32 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    // CMVN
-    std::vector<float> means, istd;
-    if (!load_binary_vector(cmvn_means, means))
+    // Adaptive gain on the log-mel features, before CMVN.
+    if (!no_gain)
+        vad::ApplyFeatureGain(mono, frame_len, frame_shift, gain, features, num_frames, feat_dim);
+
+    // CMVN statistics are embedded in the program (little-endian float32).
+    std::vector<float> means(feat_dim), istd(feat_dim);
+    if (vad::model_data::kCmvnMeansSize != sizeof(float) * feat_dim ||
+        vad::model_data::kCmvnIstdSize != sizeof(float) * feat_dim)
     {
-        fprintf(stderr, "Failed to load cmvn means: %s\n", cmvn_means);
+        fprintf(stderr, "embedded CMVN statistics have the wrong size\n");
         return 1;
     }
-    if (!load_binary_vector(cmvn_istd, istd))
-    {
-        fprintf(stderr, "Failed to load cmvn istd: %s\n", cmvn_istd);
-        return 1;
-    }
+    memcpy(means.data(), vad::model_data::kCmvnMeans, sizeof(float) * feat_dim);
+    memcpy(istd.data(), vad::model_data::kCmvnIstd, sizeof(float) * feat_dim);
     apply_cmvn(means, istd, features, num_frames, feat_dim);
 
-    // NCNN inference (non-stream, whole sequence)
+    // NCNN inference (non-stream, whole sequence); the model is embedded.
     ncnn::Net net;
-    if (net.load_param(model_param) != 0)
+    if (net.load_param_mem(vad::model_data::kParam) != 0)
     {
-        fprintf(stderr, "load_param failed: %s\n", model_param);
+        fprintf(stderr, "error: embedded model param is invalid\n");
         return 1;
     }
-    if (net.load_model(model_bin) != 0)
+    if ((size_t)net.load_model(vad::model_data::kWeights) != vad::model_data::kWeightsSize)
     {
-        fprintf(stderr, "load_model failed: %s\n", model_bin);
+        fprintf(stderr, "error: embedded model weights are invalid\n");
         return 1;
     }
 

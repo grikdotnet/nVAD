@@ -144,17 +144,22 @@ views:
 - planned segments: raw segments passed through the manifest's planner
   (`tests/segment_planner.py`: 30 s maximum, 2 s merge gap, 0.5 s padding),
   for overlap with the manifest;
-- raw segments, for endpoint agreement.
+- raw segments, for endpoint agreement. They are compared with
+  `tests/data/prepared_segments.json` (the raw segments of this program with
+  the default gain, checked by listening), not with the manifest, because the
+  manifest splits continuous speech at 1:14.57 and 1:41.71. If the gain
+  defaults or the model change, make that file again and check it by listening.
 
 The test passes when (`DEFAULT_GATES` in `tests/vad_eval.py`):
 
 - precision >= 0.98, recall >= 0.85, and F1 >= 0.90;
 - silence recall >= 0.50, which rejects an always-speech result;
 - every manifest segment is covered by at least 0.70;
-- no raw segment endpoint is farther than 1.5 seconds from its reference.
+- no raw segment endpoint is farther than 1.5 seconds from its reference
+  (`tests/data/prepared_segments.json`).
 
-The current result: precision 0.9974, recall 0.9857, F1 0.9915, silence
-recall 0.9193. The test prints these values on each run.
+The current result (gain on): precision 0.9973, recall 0.9879, F1 0.9926,
+silence recall 0.9144, raw endpoint error 0. The test prints these values on each run.
 
 To check another NCNN version, build against it and run this test.
 

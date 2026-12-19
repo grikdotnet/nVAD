@@ -21,7 +21,6 @@ from firered_vad_ncnn.vad_postprocess import VadPostprocessor
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODEL_DIR = ROOT / "model"
 DEFAULT_EXECUTABLE = ROOT / "build" / "firered_vad"
 FRAMES_PER_SECOND = 100
 PROBABILITY_LINE = re.compile(r"^(\d+)\t([+\-0-9.eE]+)$")
@@ -54,18 +53,14 @@ def read_wav_info(path):
     return info
 
 
-def run_ncnn(executable, model_dir, wav_path):
-    """Run the inference program and return the speech probability of each 10 ms frame."""
-    model_dir = Path(model_dir)
-    command = [
-        str(executable),
-        str(model_dir / "firered_vad_non_stream.ncnn.param"),
-        str(model_dir / "firered_vad_non_stream.ncnn.bin"),
-        str(model_dir / "cmvn_means.bin"),
-        str(model_dir / "cmvn_istd.bin"),
-        str(wav_path),
-        "--probabilities-only",
-    ]
+def run_ncnn(executable, wav_path, gain=True):
+    """Run the inference program and return the speech probability of each 10 ms frame.
+
+    gain=False passes --no-gain: the program then does not raise quiet input.
+    """
+    command = [str(executable), str(wav_path), "--probabilities-only"]
+    if not gain:
+        command.append("--no-gain")
     completed = subprocess.run(command, check=True, capture_output=True, text=True)
     probabilities = []
     for line in completed.stdout.splitlines():
@@ -109,13 +104,14 @@ def postprocess_config(threshold, smooth_window, min_speech, min_silence,
     }
 
 
-def detect_speech(wav_path, model_dir=DEFAULT_MODEL_DIR, executable=DEFAULT_EXECUTABLE,
-                  **options):
+def detect_speech(wav_path, executable=DEFAULT_EXECUTABLE, gain=True, **options):
     """Return speech segments as a list of (start_seconds, end_seconds).
 
     Options (seconds unless noted): threshold (0..1), smooth_window (frames),
     min_speech, min_silence, max_speech, merge_silence, padding.
     Defaults are in DEFAULT_OPTIONS.
+    gain (default True): the program raises the level of quiet input before
+    detection; gain=False turns that off (program option --no-gain).
     """
     unknown = set(options) - set(DEFAULT_OPTIONS)
     if unknown:
@@ -123,7 +119,7 @@ def detect_speech(wav_path, model_dir=DEFAULT_MODEL_DIR, executable=DEFAULT_EXEC
     config = postprocess_config(**dict(DEFAULT_OPTIONS, **options))
 
     info = read_wav_info(wav_path)
-    probabilities = run_ncnn(executable, model_dir, wav_path)
+    probabilities = run_ncnn(executable, wav_path, gain)
     expected_frames = 1 + (info["total_samples"] - 400) // 160
     if len(probabilities) != expected_frames:
         raise RuntimeError("expected {} frames, got {}".format(expected_frames, len(probabilities)))
@@ -140,10 +136,11 @@ def build_parser():
         "Prints one segment per line: <start>\\t<end> in seconds.",
     )
     parser.add_argument("wav", type=Path, help="input WAV file")
-    parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR,
-                        help="directory with the four model files (default: model/)")
     parser.add_argument("--executable", type=Path, default=DEFAULT_EXECUTABLE,
                         help="inference program (default: build/firered_vad)")
+    parser.add_argument("--gain", action=argparse.BooleanOptionalAction, default=True,
+                        help="raise the level of quiet input before detection "
+                        "(default: on; --no-gain turns it off)")
     parser.add_argument("--json", action="store_true",
                         help="print JSON with the options and segments instead of text")
 
@@ -175,13 +172,13 @@ def main(argv=None):
     except ValueError as error:
         parser.error(str(error))
 
-    segments = detect_speech(args.wav, args.model_dir, args.executable, **options)
+    segments = detect_speech(args.wav, args.executable, gain=args.gain, **options)
     if args.json:
         # One segment per line keeps the output readable.
         rows = ",\n    ".join(json.dumps(list(segment)) for segment in segments)
         sys.stdout.write('{{\n  "wav": {},\n  "options": {},\n  "segments": [{}]\n}}\n'.format(
             json.dumps(str(args.wav)),
-            json.dumps(options),
+            json.dumps(dict(options, gain=args.gain)),
             "\n    " + rows + "\n  " if segments else "",
         ))
     else:
