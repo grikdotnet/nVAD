@@ -2,7 +2,7 @@
 
 #include "test_harness.h"
 
-// Usage: firered_vad_unit_tests [name-substring]
+// Usage: nvad_unit_tests [name-substring]
 int main(int argc, char** argv) {
   const char* filter = argc > 1 ? argv[1] : nullptr;
   int run = 0, failed_tests = 0;

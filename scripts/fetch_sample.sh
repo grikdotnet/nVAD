@@ -7,7 +7,7 @@ set -eu
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 SAMPLE_DIR="$ROOT_DIR/sample"
 RELEASE_TAG="${SAMPLE_RELEASE_TAG:-sample-v1}"
-BASE_URL="https://github.com/grikdotnet/FireRedVad/releases/download/$RELEASE_TAG"
+BASE_URL="https://github.com/grikdotnet/nVAD/releases/download/$RELEASE_TAG"
 
 mkdir -p "$SAMPLE_DIR"
 download_checked() {

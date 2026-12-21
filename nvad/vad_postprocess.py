@@ -34,6 +34,22 @@ class VadPostprocessor:
         decisions = self._extend_speech(decisions)
         return self._split_long_speech(decisions, raw_probabilities)
 
+    @staticmethod
+    def to_frame_segments(decisions):
+        """Speech runs as (start_frame, end_frame): end_frame is the first frame
+        after the run, so a run covers frames start_frame .. end_frame - 1."""
+        segments = []
+        speech_start = None
+        for frame, decision in enumerate(decisions):
+            if decision == 1 and speech_start is None:
+                speech_start = frame
+            elif decision == 0 and speech_start is not None:
+                segments.append((speech_start, frame))
+                speech_start = None
+        if speech_start is not None:
+            segments.append((speech_start, len(decisions)))
+        return segments
+
     def to_segments(self, decisions, wav_duration=None):
         segments = []
         speech_start = None

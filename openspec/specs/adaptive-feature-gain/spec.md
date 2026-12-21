@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Raises the level of quiet VAD input toward a target level inside the inference program, so that FireRedVAD detects quiet speech without any change to the input audio. Covers the gain algorithm, its default settings and the quality it must keep. How the gain is turned on, off or tuned from the command line is in the `firered-vad-program` spec.
+Raises the level of quiet VAD input toward a target level inside the inference program, so that FireRedVAD detects quiet speech without any change to the input audio. Covers the gain algorithm, its default settings and the quality it must keep. How the gain is turned on, off or tuned from the command line is in the `nvad-program` spec.
 
 ## Requirements
 
 ### Requirement: Gain is on by default
-`build/firered_vad` SHALL apply the adaptive gain when no gain option is given. `--no-gain` SHALL turn the gain off and skip all gain code.
+`build/nvad` SHALL apply the adaptive gain when no gain option is given. `--no-gain` SHALL turn the gain off and skip all gain code.
 
 #### Scenario: Default run applies the gain
 - **WHEN** the program runs on a recording whose speech is about 20 dB below the target level, with no gain option

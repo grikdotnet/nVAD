@@ -25,7 +25,7 @@ from pathlib import Path
 import sys
 import unittest
 
-from firered_vad_ncnn.run import DEFAULT_EXECUTABLE, detect_speech
+from nvad.run import DEFAULT_EXECUTABLE, detect_speech
 from segment_planner import plan_segments
 from vad_eval import DEFAULT_GATES, evaluate_intervals
 
@@ -34,8 +34,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WAV = ROOT / "sample" / "prepared.wav"
 MANIFEST = ROOT / "sample" / "manifest.json"
 RAW_REFERENCE = ROOT / "tests" / "data" / "prepared_segments.json"
-# FIRERED_VAD_EXECUTABLE selects another build, e.g. the sanitizer build.
-EXECUTABLE = Path(os.environ.get("FIRERED_VAD_EXECUTABLE", DEFAULT_EXECUTABLE))
+# NVAD_EXECUTABLE selects another build, e.g. the sanitizer build.
+EXECUTABLE = Path(os.environ.get("NVAD_EXECUTABLE", DEFAULT_EXECUTABLE))
 
 
 @unittest.skipUnless(WAV.is_file() and MANIFEST.is_file(),

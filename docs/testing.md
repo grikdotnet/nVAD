@@ -6,7 +6,7 @@ The project has three groups of tests:
 |---|---|---|---|
 | C++ unit tests | C++ | WAV reader, FFT, fbank features, CMVN | CMake, a C++ compiler |
 | Python unit tests | Python | Command-line wrapper, post-processing, evaluation helpers | Python 3 |
-| Integration tests | Python | The real `build/firered_vad` program with the real model | Built program; the sample for the acceptance test |
+| Integration tests | Python | The real `build/nvad` program with the real model | Built program; the sample for the acceptance test |
 
 A sanitizer build runs the C++ unit tests and the integration tests again with
 memory and undefined-behaviour checks, and checks for memory leaks.
@@ -19,8 +19,8 @@ Build everything and run all tests:
 sh scripts/setup.sh
 ```
 
-The script builds NCNN (once), builds `build/firered_vad` and
-`build/firered_vad_unit_tests`, runs the C++ unit tests with `ctest`, and then
+The script builds NCNN (once), builds `build/nvad` and
+`build/nvad_unit_tests`, runs the C++ unit tests with `ctest`, and then
 runs all Python tests.
 
 To also run the acceptance test, download the sample first:
@@ -41,7 +41,7 @@ ctest --test-dir build --output-on-failure
 Run only the C++ tests whose names contain a word, for example `wav`:
 
 ```sh
-build/firered_vad_unit_tests wav
+build/nvad_unit_tests wav
 ```
 
 All Python tests (unit and integration):
@@ -53,7 +53,7 @@ python3 -m unittest discover -s tests -v
 One Python test file:
 
 ```sh
-python3 -m unittest discover -s tests -p test_firered_vad_cli.py -v
+python3 -m unittest discover -s tests -p test_nvad_cli.py -v
 ```
 
 Sanitizer build and leak check:
@@ -68,7 +68,7 @@ Set the `PYTHON` environment variable to use another interpreter, for example
 ## C++ unit tests
 
 Location: `tests/cpp/`. They build into one program,
-`firered_vad_unit_tests`. They do not need NCNN or the model, except one test
+`nvad_unit_tests`. They do not need NCNN or the model, except one test
 that reads the CMVN files in `model/`.
 
 | File | Code under test | Main checks |
@@ -88,7 +88,7 @@ an external framework, so the build downloads nothing:
   or `/tmp`).
 
 To add a test file, create `tests/cpp/test_<name>.cpp` and add it to the
-`firered_vad_unit_tests` source list in `CMakeLists.txt`.
+`nvad_unit_tests` source list in `CMakeLists.txt`.
 
 The CMake option `FIRERED_BUILD_TESTS` (default `ON`) controls whether the unit
 tests are built.
@@ -99,8 +99,8 @@ Location: `tests/`.
 
 | File | Code under test |
 |---|---|
-| `test_run.py` | `firered_vad_ncnn/run.py`: options, `detect_speech`, command-line errors. Uses a fake shell script instead of the real program. |
-| `test_vad_postprocess.py` | `firered_vad_ncnn/vad_postprocess.py` |
+| `test_run.py` | `nvad/run.py`: options, `detect_speech`, command-line errors. Uses a fake shell script instead of the real program. |
+| `test_vad_postprocess.py` | `nvad/vad_postprocess.py` |
 | `test_vad_eval.py` | `tests/vad_eval.py`, the metrics used by the acceptance test |
 | `test_segment_planner.py` | `tests/segment_planner.py`, the planner used by the acceptance test |
 
@@ -109,25 +109,27 @@ Location: `tests/`.
 These tests run the real inference program. They are skipped when the program
 is not built.
 
-**`test_firered_vad_cli.py`** runs `build/firered_vad` with the model in `model/`
+**`test_nvad_cli.py`** runs `build/nvad` with the model in `model/`
 on small generated WAV files. It checks:
 
 - one probability per 10 ms frame, each in [0, 1];
 - silence gives probabilities below 0.5;
 - the same input gives the same output;
 - stereo with equal channels gives the same result as mono;
-- the default (labelled) output format;
-- the warning for a sample rate other than 16 kHz;
+- the default CSV output: header, frame numbers, times, 0/1 speech column;
+- the error and exit code 1 for a sample rate other than 16 kHz;
+- `detect_speech` accepts the same encodings as the program (8-bit, float,
+  `WAVE_FORMAT_EXTENSIBLE`, stereo);
 - the error message and exit code 1 for each error: no arguments, missing WAV,
   audio shorter than one frame, missing CMVN files, missing model files.
 
 **`test_acceptance.py`** is described in the next section.
 
-`FIRERED_VAD_EXECUTABLE` selects another build of the program for both files,
+`NVAD_EXECUTABLE` selects another build of the program for both files,
 for example:
 
 ```sh
-FIRERED_VAD_EXECUTABLE=build-sanitize/firered_vad python3 -m unittest discover -s tests
+NVAD_EXECUTABLE=build-sanitize/nvad python3 -m unittest discover -s tests
 ```
 
 ## Acceptance test
@@ -167,12 +169,12 @@ To check another NCNN version, build against it and run this test.
 
 `scripts/test_sanitize.sh` does the following:
 
-1. Builds `firered_vad` and the unit tests into `build-sanitize/` with
+1. Builds `nvad` and the unit tests into `build-sanitize/` with
    AddressSanitizer and UndefinedBehaviorSanitizer (CMake option
    `FIRERED_SANITIZE=ON`).
 2. Runs the C++ unit tests.
-3. Runs `test_firered_vad_cli.py` and `test_acceptance.py` against
-   `build-sanitize/firered_vad`.
+3. Runs `test_nvad_cli.py` and `test_acceptance.py` against
+   `build-sanitize/nvad`.
 4. Checks for memory leaks:
    - **Linux:** LeakSanitizer runs as part of AddressSanitizer in steps 2 and 3.
    - **macOS:** LeakSanitizer is not available. The script builds an

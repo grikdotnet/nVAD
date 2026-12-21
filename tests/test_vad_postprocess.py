@@ -1,6 +1,6 @@
 import unittest
 
-from firered_vad_ncnn.vad_postprocess import VadPostprocessor
+from nvad.vad_postprocess import VadPostprocessor
 
 
 class VadPostprocessorTest(unittest.TestCase):
@@ -25,6 +25,11 @@ class VadPostprocessorTest(unittest.TestCase):
         )
         decisions = processor.process([0.0, 0.8, 0.8])
         self.assertEqual(processor.to_segments(decisions, wav_duration=0.03), [(0.0, 0.03)])
+
+    def test_frame_segments_end_at_first_frame_after_speech(self):
+        decisions = [0, 1, 1, 0, 0, 1, 1, 1]
+        self.assertEqual(VadPostprocessor.to_frame_segments(decisions), [(1, 3), (5, 8)])
+        self.assertEqual(VadPostprocessor.to_frame_segments([0, 0]), [])
 
     def test_smoothing_recovers_fire_red_start_frames(self):
         processor = VadPostprocessor(

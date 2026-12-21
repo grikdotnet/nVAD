@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project(firered_vad_ncnn VERSION 1.0.0 LANGUAGES CXX)
+project(nvad VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,7 +18,7 @@ set(FIRERED_SANITIZE_FLAGS
   -fsanitize=address,undefined
   -fno-sanitize-recover=undefined
   -fno-omit-frame-pointer)
-function(firered_enable_sanitizers target)
+function(nvad_enable_sanitizers target)
   if(FIRERED_SANITIZE)
     if(MSVC)
       message(FATAL_ERROR "FIRERED_SANITIZE supports GCC and Clang only")
@@ -145,7 +145,7 @@ else()
       "Build NCNN with -DNCNN_SHARED_LIB=OFF (scripts/build_ncnn.sh does).")
   endif()
 endif()
-message(STATUS "FireRedVAD: using NCNN from ${FIRERED_NCNN_SOURCE}")
+message(STATUS "nVAD: using NCNN from ${FIRERED_NCNN_SOURCE}")
 
 # The model is embedded into the program: the four files in FIRERED_MODEL_DIR
 # are turned into a C++ source by cmake/embed_files.cmake. A changed file
@@ -173,27 +173,27 @@ target_include_directories(firered_model_data PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set_target_properties(firered_model_data PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_executable(firered_vad
-  src/firered_vad.cpp
+add_executable(nvad
+  src/nvad.cpp
   src/frontend/fft.cc)
 
-target_include_directories(firered_vad PRIVATE
+target_include_directories(nvad PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(firered_vad PRIVATE
+target_link_libraries(nvad PRIVATE
   firered_model_data
   ${FIRERED_NCNN_TARGET}
   Threads::Threads)
 if(NOT WIN32)
-  target_link_libraries(firered_vad PRIVATE m)
+  target_link_libraries(nvad PRIVATE m)
 endif()
-firered_enable_sanitizers(firered_vad)
+nvad_enable_sanitizers(nvad)
 
 # Unit tests of the C++ frontend (WAV reader, FFT, fbank) and CMVN helpers.
 # They do not need NCNN. Run with: ctest --test-dir build --output-on-failure
 option(FIRERED_BUILD_TESTS "Build the C++ unit tests" ON)
 if(FIRERED_BUILD_TESTS)
   enable_testing()
-  add_executable(firered_vad_unit_tests
+  add_executable(nvad_unit_tests
     tests/cpp/test_main.cpp
     tests/cpp/test_fft.cpp
     tests/cpp/test_fbank.cpp
@@ -201,14 +201,14 @@ if(FIRERED_BUILD_TESTS)
     tests/cpp/test_cmvn.cpp
     tests/cpp/test_feature_gain.cpp
     src/frontend/fft.cc)
-  target_include_directories(firered_vad_unit_tests PRIVATE
+  target_include_directories(nvad_unit_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/cpp")
-  target_compile_definitions(firered_vad_unit_tests PRIVATE
+  target_compile_definitions(nvad_unit_tests PRIVATE
     FIRERED_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   if(NOT WIN32)
-    target_link_libraries(firered_vad_unit_tests PRIVATE m)
+    target_link_libraries(nvad_unit_tests PRIVATE m)
   endif()
-  firered_enable_sanitizers(firered_vad_unit_tests)
-  add_test(NAME firered_vad_unit_tests COMMAND firered_vad_unit_tests)
+  nvad_enable_sanitizers(nvad_unit_tests)
+  add_test(NAME nvad_unit_tests COMMAND nvad_unit_tests)
 endif()

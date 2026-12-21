@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Raw speech segments of sample/prepared.wav found by firered_vad with the default gain (target -23 dBFS, silence -70 dBFS, attack 100 ms, release 500 ms, max gain 30 dB), checked by listening. Reference for raw endpoint agreement in tests/test_acceptance.py.",
+  "description": "Raw speech segments of sample/prepared.wav found by nvad with the default gain (target -23 dBFS, silence -70 dBFS, attack 100 ms, release 500 ms, max gain 30 dB), checked by listening. Reference for raw endpoint agreement in tests/test_acceptance.py.",
   "audio": {
     "path": "prepared.wav",
     "sample_rate_hz": 16000,

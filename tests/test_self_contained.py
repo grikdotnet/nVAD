@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 
-from firered_vad_ncnn.run import DEFAULT_EXECUTABLE
+from nvad.run import DEFAULT_EXECUTABLE
 
 ROOT = Path(__file__).resolve().parents[1]
 CMAKE = shutil.which("cmake")
@@ -31,7 +31,7 @@ class StaticNcnnTest(unittest.TestCase):
         self.tmp.cleanup()
 
     @unittest.skipUnless(Path(DEFAULT_EXECUTABLE).is_file(),
-                         "build/firered_vad is missing; run scripts/setup.sh")
+                         "build/nvad is missing; run scripts/setup.sh")
     def test_runtime_libraries_are_only_system_libraries(self):
         tool = ["otool", "-L"] if sys.platform == "darwin" else ["ldd"]
         if shutil.which(tool[0]) is None:

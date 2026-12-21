@@ -17,6 +17,7 @@ namespace vad {
 //   the same inside WAVE_FORMAT_EXTENSIBLE.
 // Samples are returned on the 16-bit scale (-32768..32767) whatever the
 // encoding, because the fbank features and CMVN statistics assume that scale.
+// The reader accepts any sample rate; the caller checks it.
 class WavReader {
  public:
   WavReader() {}
@@ -150,11 +151,6 @@ class WavReader {
       fprintf(stderr, "invalid channel count: %d\n", num_channel_);
       return false;
     }
-    if (sample_rate_ != 16000) {
-      fprintf(stderr, "Warning: sample rate is %d, expected 16000\n",
-              sample_rate_);
-    }
-
     const int bytes = bits_per_sample_ / 8;
     const uint32_t block = static_cast<uint32_t>(bytes) * num_channel_;
     // A partial sample frame at the end is ignored.

@@ -2,7 +2,7 @@
 # Build the inference program and the C++ unit tests with AddressSanitizer and
 # UndefinedBehaviorSanitizer into build-sanitize/, then run:
 #   1. the C++ unit tests (ctest);
-#   2. the Python tests that run the real program (tests/test_firered_vad_cli.py,
+#   2. the Python tests that run the real program (tests/test_nvad_cli.py,
 #      tests/test_acceptance.py) against the sanitized program.
 # Any sanitizer report makes the program exit with code 23, so the tests fail.
 #
@@ -47,8 +47,8 @@ ctest --test-dir "$BUILD_DIR" --output-on-failure
 
 echo "[sanitize] Python tests of the real program"
 cd "$ROOT_DIR"
-FIRERED_VAD_EXECUTABLE="$BUILD_DIR/firered_vad" PYTHONPATH="$ROOT_DIR/tests" \
-  "$PYTHON_BIN" -m unittest -v test_firered_vad_cli test_acceptance
+NVAD_EXECUTABLE="$BUILD_DIR/nvad" PYTHONPATH="$ROOT_DIR/tests" \
+  "$PYTHON_BIN" -m unittest -v test_nvad_cli test_acceptance
 
 if [ "$OS" = mac ]; then
   PLAIN_DIR="$BUILD_DIR/plain"
@@ -69,7 +69,7 @@ if [ "$OS" = mac ]; then
 </dict></plist>
 EOF
   codesign -s - -f --entitlements "$ENTITLEMENTS" \
-    "$PLAIN_DIR/firered_vad_unit_tests" "$PLAIN_DIR/firered_vad"
+    "$PLAIN_DIR/nvad_unit_tests" "$PLAIN_DIR/nvad"
 
   WAV="$ROOT_DIR/sample/prepared.wav"
   if [ ! -f "$WAV" ]; then
@@ -101,8 +101,8 @@ EOF
       exit 1
     fi
   }
-  run_leaks unit_tests "$PLAIN_DIR/firered_vad_unit_tests"
-  run_leaks firered_vad "$PLAIN_DIR/firered_vad" "$WAV" --probabilities-only
+  run_leaks unit_tests "$PLAIN_DIR/nvad_unit_tests"
+  run_leaks nvad "$PLAIN_DIR/nvad" "$WAV" --probabilities-only
 fi
 
 echo "[sanitize] All sanitizer checks passed"

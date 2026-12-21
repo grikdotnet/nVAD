@@ -8,7 +8,9 @@ import tempfile
 import unittest
 import wave
 
-from firered_vad_ncnn.run import DEFAULT_OPTIONS, detect_speech, main, postprocess_config
+from nvad.run import (DEFAULT_OPTIONS, detect_speech, main, postprocess_config,
+                                  read_wav_info)
+from test_nvad_cli import write_raw_wav
 
 
 def write_wav(path, samples, sample_rate=16_000, channels=1):
@@ -20,7 +22,7 @@ def write_wav(path, samples, sample_rate=16_000, channels=1):
 
 
 def write_fake_executable(path, probabilities):
-    """A stand-in for build/firered_vad that prints fixed probabilities.
+    """A stand-in for build/nvad that prints fixed probabilities.
 
     It writes its arguments, one per line, to a file named like itself plus
     ".argv" (see argv_of).
@@ -146,6 +148,41 @@ class DetectSpeechTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             detect_speech(self.wav, executable=self.exe)
 
+    def test_frames_give_frame_indices(self):
+        probabilities = [0.0] * 30 + [0.9] * 40 + [0.0] * (self.frames - 70)
+        write_fake_executable(self.exe, probabilities)
+        seconds = detect_speech(self.wav, executable=self.exe)
+        frames = detect_speech(self.wav, executable=self.exe, frames=True)
+        self.assertEqual(len(frames), 1)
+        self.assertTrue(all(isinstance(v, int) for v in frames[0]))
+        # Away from the end of the file, seconds are frames times 10 ms.
+        self.assertEqual([round(v * 100) for v in seconds[0]], list(frames[0]))
+
+    def test_frames_on_command_line(self):
+        probabilities = [0.0] * 30 + [0.9] * 40 + [0.0] * (self.frames - 70)
+        write_fake_executable(self.exe, probabilities)
+        expected = detect_speech(self.wav, executable=self.exe, frames=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main([str(self.wav), "--executable", str(self.exe), "--frames"])
+        self.assertEqual(out.getvalue(), "".join("{}\t{}\n".format(*s) for s in expected))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main([str(self.wav), "--executable", str(self.exe), "--frames", "--json"])
+        result = json.loads(out.getvalue())
+        self.assertIs(result["options"]["frames"], True)
+        self.assertEqual([tuple(s) for s in result["segments"]], expected)
+
+    def test_reports_program_error(self):
+        self.exe.write_text("#!/bin/sh\necho 'error: bad input' >&2\nexit 1\n")
+        self.exe.chmod(self.exe.stat().st_mode | stat.S_IEXEC)
+        with self.assertRaisesRegex(RuntimeError, "error: bad input"):
+            detect_speech(self.wav, executable=self.exe)
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                main([str(self.wav), "--executable", str(self.exe)])
+        self.assertIn("error: bad input", str(raised.exception.code))
+
     def test_program_gets_wav_and_probabilities_only(self):
         write_fake_executable(self.exe, [0.0] * self.frames)
         detect_speech(self.wav, executable=self.exe)
@@ -160,6 +197,46 @@ class DetectSpeechTest(unittest.TestCase):
     def test_rejects_unknown_option(self):
         with self.assertRaises(TypeError):
             detect_speech(self.wav, executable=self.exe, left_padding=0.1)
+
+
+class ReadWavInfoTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "audio.wav"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_accepts_program_encodings(self):
+        # 100 samples per channel in each encoding; the count must not depend on it.
+        for encoding, bits, channels in ((1, 8, 1), (1, 16, 2), (1, 32, 1), (3, 32, 2),
+                                         (0xFFFE, 16, 2)):
+            with self.subTest(encoding=encoding, bits=bits, channels=channels):
+                write_raw_wav(self.path, encoding, bits, channels,
+                              bytes(100 * channels * bits // 8))
+                info = read_wav_info(self.path)
+                self.assertEqual(info["total_samples"], 100)
+                self.assertEqual(info["channels"], channels)
+
+    def test_skips_other_chunks(self):
+        write_wav(self.path, 100)
+        data = self.path.read_bytes()
+        # Insert an odd-sized LIST chunk (padded to even size) before the fmt chunk.
+        self.path.write_bytes(data[:12] + b"LIST\x03\x00\x00\x00abc\x00" + data[12:])
+        self.assertEqual(read_wav_info(self.path)["total_samples"], 100)
+
+    def test_rejects_unsupported_files(self):
+        cases = {
+            "24-bit": lambda: write_raw_wav(self.path, 1, 24, 1, bytes(300)),
+            "a-law": lambda: write_raw_wav(self.path, 6, 8, 1, bytes(100)),
+            "8 kHz": lambda: write_raw_wav(self.path, 1, 16, 1, bytes(200), sample_rate=8_000),
+            "not wav": lambda: self.path.write_bytes(b"ID3" + bytes(100)),
+        }
+        for name, write in cases.items():
+            with self.subTest(case=name):
+                write()
+                with self.assertRaises(ValueError):
+                    read_wav_info(self.path)
 
 
 class GainSwitchTest(unittest.TestCase):
@@ -179,6 +256,12 @@ class GainSwitchTest(unittest.TestCase):
         detect_speech(self.wav, executable=self.exe, gain=False)
         self.assertEqual(argv_of(self.exe),
                          [str(self.wav), "--probabilities-only", "--no-gain"])
+
+    def test_gain_flag_is_removed(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                main([str(self.wav), "--executable", str(self.exe), "--gain"])
+        self.assertEqual(raised.exception.code, 2)
 
     def test_json_records_the_switch(self):
         for extra, expected in (([], True), (["--no-gain"], False)):

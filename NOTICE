@@ -1,4 +1,4 @@
-FireRedVAD NCNN non-streaming runtime
+nVAD: voice activity detection with the FireRedVAD model on NCNN
 Copyright 2026 Grigori Kochanov
 
 This project is licensed under the Apache License, Version 2.0 (see LICENSE).
@@ -12,7 +12,7 @@ This project includes third-party material:
            https://huggingface.co/FireRedTeam/FireRedVAD
    Files:  model/ (NCNN conversion of the FireRedVAD VAD weights and CMVN;
              the original weights are downloaded to model/pytorch/, not included)
-           firered_vad_ncnn/fireredvad/ (model definition)
+           nvad/fireredvad/ (model definition)
            src/frontend/ (WAV reader, FFT and fbank frontend;
              originally by Binbin Zhang, 2017)
 

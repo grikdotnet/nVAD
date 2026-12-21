@@ -14,7 +14,7 @@ import torch
 import torch.nn as nn
 
 
-from firered_vad_ncnn.fireredvad.detect_model import DetectModel
+from nvad.fireredvad.detect_model import DetectModel
 
 
 ROOT = Path(__file__).resolve().parents[1]

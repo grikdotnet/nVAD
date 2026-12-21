@@ -22,9 +22,11 @@ const char kHelp[] =
     "Usage: %s <wav_file> [options]\n"
     "\n"
     "Arguments:\n"
-    "  wav_file                   16 kHz mono 16-bit PCM WAV\n"
+    "  wav_file                   16 kHz WAV: PCM 8/16/32-bit or float 32-bit;\n"
+    "                             channels are averaged to mono\n"
     "Options:\n"
     "  --probabilities-only       print \"<frame>\\t<probability>\" lines only\n"
+    "  --threshold=P              speech=1 when probability >= P (default 0.4)\n"
     "  --no-gain                  turn the gain off\n"
     "  --target=DBFS              target level (default -23)\n"
     "  --silence-threshold=DBFS   no gain below this level (default -70)\n"
@@ -95,6 +97,10 @@ int main(int argc, char** argv)
     bool probabilities_only = false;
     bool probabilities_seen = false, no_gain = false, no_gain_seen = false;
     vad::FeatureGainSettings gain;
+    // Speech decision for the CSV output; the default matches
+    // nvad.run. Not a gain setting, so it works with --no-gain.
+    GainOption threshold_option = {"--threshold", NULL, false, ""};
+    double threshold = 0.4;
     GainOption settings[] = {
         {"--target", &vad::FeatureGainSettings::target_db, false, ""},
         {"--silence-threshold", &vad::FeatureGainSettings::silence_threshold_db, false, ""},
@@ -116,8 +122,11 @@ int main(int argc, char** argv)
         GainOption* option = NULL;
         const char* value = NULL;
         std::string shown = arg;
-        for (GainOption& candidate : settings)
+        GainOption* candidates[] = {&threshold_option, &settings[0], &settings[1],
+                                    &settings[2], &settings[3], &settings[4]};
+        for (GainOption* candidate_ptr : candidates)
         {
+            GainOption& candidate = *candidate_ptr;
             const size_t len = strlen(candidate.name);
             if (arg == candidate.name)
             {
@@ -141,7 +150,16 @@ int main(int argc, char** argv)
             return OptionError(argv[0], shown, "not a finite number");
         option->seen = true;
         option->argument = shown;
-        gain.*(option->field) = number;
+        if (option == &threshold_option)
+        {
+            if (number < 0 || number > 1)
+                return OptionError(argv[0], shown, "must be between 0 and 1");
+            threshold = number;
+        }
+        else
+        {
+            gain.*(option->field) = number;
+        }
     }
     if (no_gain)
     {
@@ -192,7 +210,10 @@ int main(int argc, char** argv)
     int sample_rate = reader.sample_rate();
     if (sample_rate != 16000)
     {
-        fprintf(stderr, "Warning: sample rate is %d, expected 16000\n", sample_rate);
+        // The model and the features need 16 kHz; the program does not resample.
+        fprintf(stderr, "error: %s: sample rate is %d Hz, expected 16000 Hz\n",
+                wav_file, sample_rate);
+        return 1;
     }
 
     // Extract fbank features for the whole audio
@@ -261,6 +282,8 @@ int main(int argc, char** argv)
         fprintf(stderr, "NCNN returned %zu values for %d frames\n", out_probs.total(), T);
         return 1;
     }
+    // Default output: CSV with a header; time in seconds, speech 1 or 0.
+    if (!probabilities_only) printf("frame,time_s,probability,speech\n");
     for (int i = 0; i < T; ++i)
     {
         float p = out_probs[i];
@@ -269,9 +292,8 @@ int main(int argc, char** argv)
             printf("%d\t%.9g\n", i, p);
             continue;
         }
-        bool is_speech = p > 0.5f;
-        printf("Frame %4d: time=%.3fs, confidence=%.9g, %s\n",
-               i, i * 0.01f, p, is_speech ? "SPEECH" : "silence");
+        const int ms = i * 10;  // integer math keeps the time exact
+        printf("%d,%d.%03d,%.9g,%d\n", i, ms / 1000, ms % 1000, p, p >= threshold ? 1 : 0);
     }
 
     return 0;

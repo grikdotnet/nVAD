@@ -46,4 +46,4 @@ uv pip install --python "$VENV_DIR/bin/python" \
   "pnnx==20261020"
 
 cd "$ROOT_DIR"
-PATH="$VENV_DIR/bin:$PATH" "$VENV_DIR/bin/python" -m firered_vad_ncnn.convert_to_ncnn
+PATH="$VENV_DIR/bin:$PATH" "$VENV_DIR/bin/python" -m nvad.convert_to_ncnn

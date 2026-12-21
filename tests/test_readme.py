@@ -1,5 +1,5 @@
 """README check: every program and tool command in the code blocks runs, and the
-help text in README equals the output of `build/firered_vad --help`."""
+help text in README equals the output of `build/nvad --help`."""
 import os
 from pathlib import Path
 import re
@@ -7,12 +7,12 @@ import shlex
 import subprocess
 import unittest
 
-from firered_vad_ncnn.run import DEFAULT_EXECUTABLE
+from nvad.run import DEFAULT_EXECUTABLE
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 SAMPLE = ROOT / "sample" / "prepared.wav"
-EXECUTABLE = Path(os.environ.get("FIRERED_VAD_EXECUTABLE", DEFAULT_EXECUTABLE))
+EXECUTABLE = Path(os.environ.get("NVAD_EXECUTABLE", DEFAULT_EXECUTABLE))
 FENCE = "`" * 3
 
 
@@ -45,7 +45,7 @@ def commands(blocks):
                 joined.append(pending + line)
                 pending = ""
         found += [c for c in joined
-                  if c.startswith("build/firered_vad") or c.startswith("python3 -m firered_vad_ncnn.run")]
+                  if c.startswith("build/nvad") or c.startswith("python3 -m nvad.run")]
     return found
 
 
@@ -61,7 +61,7 @@ class ReadmeTest(unittest.TestCase):
         for command in found:
             with self.subTest(command=command):
                 words = shlex.split(command)
-                if words[0] == "build/firered_vad":
+                if words[0] == "build/nvad":
                     words[0] = str(EXECUTABLE)
                 result = subprocess.run(words, cwd=ROOT, capture_output=True, text=True,
                                         timeout=300)
@@ -69,7 +69,7 @@ class ReadmeTest(unittest.TestCase):
 
     def test_help_block_equals_program_help(self):
         helps = [lines for _, lines in self.blocks
-                 if lines and lines[0].startswith("Usage: firered_vad")]
+                 if lines and lines[0].startswith("Usage: nvad")]
         self.assertEqual(len(helps), 1)
         result = subprocess.run([str(EXECUTABLE), "--help"], capture_output=True, text=True,
                                 timeout=60)

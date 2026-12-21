@@ -7,7 +7,7 @@
 
 namespace {
 
-// Settings used by src/firered_vad.cpp.
+// Settings used by src/nvad.cpp.
 const int kBins = 80, kRate = 16000, kFrameLen = 400, kShift = 160;
 const float kLogFloor = logf(1e-20f);
 

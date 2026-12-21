@@ -1,10 +1,12 @@
-"""Tests of the real inference program build/firered_vad (src/firered_vad.cpp).
+"""Tests of the real inference program build/nvad (src/nvad.cpp).
 
-FIRERED_VAD_EXECUTABLE selects another build, e.g. the sanitizer build.
+NVAD_EXECUTABLE selects another build, e.g. the sanitizer build.
 
 The tests run the program on small generated WAV files; the model is embedded
 in the program. They are skipped when the program has not been built.
 """
+import csv
+import io
 import math
 import os
 from pathlib import Path
@@ -16,11 +18,11 @@ import tempfile
 import unittest
 import wave
 
-from firered_vad_ncnn.run import DEFAULT_EXECUTABLE
+from nvad.run import DEFAULT_EXECUTABLE, detect_speech
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "sample" / "prepared.wav"
-EXECUTABLE = Path(os.environ.get("FIRERED_VAD_EXECUTABLE", DEFAULT_EXECUTABLE))
+EXECUTABLE = Path(os.environ.get("NVAD_EXECUTABLE", DEFAULT_EXECUTABLE))
 
 
 def write_wav(path, samples, sample_rate=16_000, channels=1):
@@ -29,6 +31,18 @@ def write_wav(path, samples, sample_rate=16_000, channels=1):
         wav.setsampwidth(2)
         wav.setframerate(sample_rate)
         wav.writeframes(struct.pack("<{}h".format(len(samples)), *samples))
+
+
+def write_raw_wav(path, encoding, bits, channels, data, sample_rate=16_000):
+    """Write a WAV file with any format code; 0xFFFE wraps PCM in WAVE_FORMAT_EXTENSIBLE."""
+    block = channels * bits // 8
+    fmt = struct.pack("<HHIIHH", encoding, channels, sample_rate, sample_rate * block, block, bits)
+    if encoding == 0xFFFE:
+        guid_tail = b"\x00\x00\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71"
+        fmt += struct.pack("<HHIH", 22, bits, 0, 1) + guid_tail
+    path.write_bytes(b"RIFF" + struct.pack("<I", 4 + 8 + len(fmt) + 8 + len(data)) + b"WAVE"
+                     + b"fmt " + struct.pack("<I", len(fmt)) + fmt
+                     + b"data" + struct.pack("<I", len(data)) + data)
 
 
 def tone_samples(level_dbfs, seconds, freq=440.0, start=0):
@@ -116,19 +130,41 @@ class FireRedVadProgramTest(unittest.TestCase):
                              "--probabilities-only")
         self.assertEqual(self.probabilities(a), self.probabilities(b))
 
-    def test_default_output_labels_frames(self):
-        result = self.run_program(self.wav([0] * 1_000))
+    def test_default_output_is_csv(self):
+        result = self.run_program(self.wav([0] * 20_000))
         self.assertEqual(result.returncode, 0, result.stderr)
-        lines = result.stdout.splitlines()
-        self.assertEqual(len(lines), frame_count(1_000))
-        self.assertRegex(lines[0], r"^Frame +0: time=0\.000s, confidence=\S+, silence$")
-        self.assertRegex(lines[1], r"^Frame +1: time=0\.010s, ")
+        rows = list(csv.reader(io.StringIO(result.stdout)))
+        self.assertEqual(rows[0], ["frame", "time_s", "probability", "speech"])
+        self.assertEqual(len(rows) - 1, frame_count(20_000))
+        for index, row in enumerate(rows[1:]):
+            self.assertEqual(int(row[0]), index)
+            self.assertEqual(row[1], "{}.{:03d}".format(index * 10 // 1000, index * 10 % 1000))
+            self.assertTrue(0.0 <= float(row[2]) <= 1.0)
+            self.assertIn(row[3], ("0", "1"))
 
-    def test_warns_about_other_sample_rate(self):
-        result = self.run_program(self.wav([0] * 8_000, sample_rate=8_000),
-                                  "--probabilities-only")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("sample rate is 8000, expected 16000", result.stderr)
+    def test_rejects_other_sample_rate(self):
+        path = self.wav([0] * 8_000, sample_rate=8_000)
+        result = self.run_program(path, "--probabilities-only")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr,
+                         "error: {}: sample rate is 8000 Hz, expected 16000 Hz\n".format(path))
+
+    def test_detect_speech_accepts_program_encodings(self):
+        # 1 s of stereo noise in each encoding the program reads.
+        rng = random.Random(3)
+        noise = [rng.uniform(-0.1, 0.1) for _ in range(2 * 16_000)]
+        encodings = {
+            "pcm8": (1, 8, bytes(int(128 + 127 * v) for v in noise)),
+            "float32": (3, 32, struct.pack("<{}f".format(len(noise)), *noise)),
+            "extensible": (0xFFFE, 16, struct.pack(
+                "<{}h".format(len(noise)), *(int(32767 * v) for v in noise))),
+        }
+        for name, (encoding, bits, data) in encodings.items():
+            with self.subTest(encoding=name):
+                path = self.dir / (name + ".wav")
+                write_raw_wav(path, encoding, bits, 2, data)
+                detect_speech(path, executable=EXECUTABLE)
 
     def test_rejects_missing_wav(self):
         missing = self.dir / "missing.wav"
@@ -141,7 +177,7 @@ class FireRedVadProgramTest(unittest.TestCase):
         wav = self.wav([0] * 8_000)
         alone = self.dir / "alone"
         alone.mkdir()
-        binary = alone / "firered_vad"
+        binary = alone / "nvad"
         shutil.copy(EXECUTABLE, binary)
         expected = self.run_program(wav, "--probabilities-only")
         result = subprocess.run([str(binary), str(wav), "--probabilities-only"],
@@ -178,6 +214,24 @@ class GainOptionsTest(unittest.TestCase):
         for line in lines:
             self.assertRegex(line, r"^\d+\t[0-9.e+-]+$")
 
+    def test_threshold_sets_speech_labels(self):
+        for extra, threshold in (([], 0.4), (["--threshold=0.7"], 0.7),
+                                 (["--threshold", "0.01", "--no-gain"], 0.01)):
+            with self.subTest(extra=extra):
+                gain = ["--no-gain"] if "--no-gain" in extra else []
+                raw = self.run_program(self.wav, "--probabilities-only", *gain)
+                probabilities = [float(line.split("\t")[1]) for line in raw.stdout.splitlines()]
+                result = self.run_program(self.wav, *extra)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                labels = [row[3] for row in csv.reader(io.StringIO(result.stdout))][1:]
+                expected = ["1" if p >= threshold else "0" for p in probabilities]
+                self.assertEqual(labels, expected)
+
+    def test_threshold_does_not_change_probabilities(self):
+        a = self.run_program(self.wav, "--probabilities-only")
+        b = self.run_program(self.wav, "--probabilities-only", "--threshold=0.9")
+        self.assertEqual(a.stdout, b.stdout)
+
     def test_value_forms_are_equal(self):
         a = self.run_program(self.wav, "--max-gain=20", "--probabilities-only")
         b = self.run_program(self.wav, "--max-gain", "20", "--probabilities-only")
@@ -194,6 +248,9 @@ class GainOptionsTest(unittest.TestCase):
             (["--max-gain=nan"], "--max-gain=nan"),
             (["--max-gain=-1"], "--max-gain=-1"),
             (["--no-gain", "--max-gain=20"], "--max-gain=20"),
+            (["--threshold=1.5"], "--threshold=1.5"),
+            (["--threshold", "-0.1"], "--threshold -0.1"),
+            (["--threshold=0.5", "--threshold=0.5"], "--threshold"),
         ]
         for extra, expected in rows:
             with self.subTest(extra=extra):
@@ -225,13 +282,14 @@ class GainOptionsTest(unittest.TestCase):
         text = self.run_program("--help").stdout
         self.assertLessEqual(len(text.splitlines()), 25)
         self.assertIn("wav_file", text)
-        for option in ("--probabilities-only", "--no-gain", "--target", "--silence-threshold",
+        for option in ("--probabilities-only", "--threshold", "--no-gain", "--target",
+                       "--silence-threshold",
                        "--attack-ms", "--release-ms", "--max-gain"):
             self.assertEqual(sum(option in line for line in text.splitlines()
                                  if line.lstrip().startswith(option)), 1, option)
         for name in ("model.param", "cmvn_means.bin"):
             self.assertNotIn(name, text)
-        for default in ("-23", "-70", "100", "500", "30"):
+        for default in ("0.4", "-23", "-70", "100", "500", "30"):
             self.assertIn(default, text)
 
     @unittest.skipUnless(SAMPLE.is_file(), "sample/prepared.wav is missing")
@@ -239,7 +297,7 @@ class GainOptionsTest(unittest.TestCase):
         lines = self.run_program("--help").stdout.splitlines()
         index = lines.index("Example:")
         words = lines[index + 1].split()
-        self.assertEqual(words[0], "firered_vad")
+        self.assertEqual(words[0], "nvad")
         result = subprocess.run([str(EXECUTABLE)] + words[1:], capture_output=True,
                                 text=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)

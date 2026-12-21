@@ -1,10 +1,43 @@
-# FireRedVAD non-streaming NCNN
+# Voice Activity Detection with dynamic volume adjustment
 
-This project provides a Voice Activity Detection utility with FireRedVAD non-streaming model running with NCNN runtime.
+This is a Voice Activity Detection utility. It achieves these goals:
 
-Reason: FireRedVAD model is about 3 Mb, but it is published in PyTorch format. Pytorch runtime size is over 600 Mb. This solution ships the model with the NCNN runtime and application of 6.5 Mb.
+1. A single 6.5 MB executable that just works. The runtime, the model, and the pre-processing are included. No dependencies.
+2. In real-life quiet recordings it detects speech significantly better.
+3. Works with different formats of sound recordings.
 
-The model weights are included in `model/`.
+## Why
+
+Models for voice activity detection are about 3 MB, but PyTorch runtime is over 600 MB, and ONNX is over 100 MB. This solution embeds the NCNN runtime, the FireRedVAD model, and an application for adaptive volume adjustment. The separate FireRedVAD weights in the NCNN format are in `model/`.
+
+VAD models depend on the speech volume level. They don't recognize quiet speech well. After a series of experiments I implemented an adaptive gain of the sound volume. 
+
+For 2.5 hours of quiet recordings of meetings from the public AMI dataset:
+
+* the share of missed speech decreases from 37 % (original) to 7 % (with volume gain);
+* the duration of the missed speech decreases 5 times;
+* the share of false positive detections increases from 0,6 % to 2.2 %.
+
+The program reads WAV files with a 16 kHz sample rate in these encodings:
+
+* PCM 8-bit, 16-bit, or 32-bit;
+* IEEE float 32-bit;
+* WAVE_FORMAT_EXTENSIBLE with one of these encodings;
+* any number of channels: the program averages all channels to mono for the model.
+
+The segmentation tool `nvad.run` accepts the same files.
+
+A file with another sample rate is rejected with an error. 24-bit PCM and compressed formats (MP3, FLAC, OGG) are not supported.
+
+### System resource consumption
+
+The sound record is processed as a whole in one CPU thread.
+
+Measurements for a 43-minute recording with Apple M5:
+
+* Time: 7 seconds, which is RTFx 377 (times faster than real-time)
+* Peak memory footprint: 1.7 GB of RAM
+* 4.3 instructipms per CPU cycle
 
 ## One-command setup
 
@@ -12,197 +45,138 @@ Prerequisites: macOS or Linux, a C++ compiler, CMake 3.13+, Python 3.9+,
 `curl`, and `unzip`. The runtime tools use only the Python standard library.
 
 ```sh
-sh scripts/fetch_sample.sh
 sh scripts/setup.sh
 ```
 
 NCNN is downloaded and statically linked into the runtime engine.
 
-`scripts/fetch_sample.sh` downloads a two-minute AMI recording
-(`prepared.wav`) and its reference segmentation (`manifest.json`) from the
-GitHub release `sample-v1` into `sample/` and checks SHA-256. The sample is not stored
-in git.
-
 `scripts/setup.sh` builds NCNN into `runtime/ncnn/` (once), builds the inference
-program `build/firered_vad` and the C++ unit tests, and runs all tests.
-Without the sample, the acceptance test is skipped.
+program `build/nvad` and the C++ unit tests, and runs all tests.
 
-## Testing
+Without the sample, the acceptance test is skipped. Run to fetch fixtured for acceptance tests:
 
-See [docs/testing.md](docs/testing.md): C++ unit tests, Python unit tests,
-integration and acceptance tests, and the sanitizer build with leak check.
+```sh
+sh scripts/fetch_sample.sh
+```
 
 ## Usage
 
 ### Inference program
 
 ```
-build/firered_vad <wav_file> [options]
+bin/nvad <wav_file> [options]
 ```
 
-The program is one binary: NCNN, the model and the CMVN statistics are inside
-it, and it reads only the WAV file. Run `build/firered_vad --help` for this text:
+The file name argument is requried, others are optional:
+
+| Parameter | Default | Description |
+|---|---|---|
+| `wav_file` | required | Input audio file. |
+| `--no-gain` | | Turns the gain off. |
+| `--probabilities-only` | | Prints `<frame>\t<probability>` lines only. |
+| `--threshold=P` | `0.4` | A frame with probability P or higher gets `speech` 1; float between 0 and 1. |
+| `--target=DBFS` | `-23` | Target sound volume in dBFS (RMS), int <= 0. |
+| `--silence-threshold=DBFS` | `-70` | (Background) sound below this level gets no gain; must be less than target. |
+| `--release-ms=MS` | `500` | Reach target volume in this time (ms), int > 0. |
+| `--attack-ms=MS` | `100` | Time (ms) to cut the volume boost when sound gets louder, int > 0. |
+| `--max-gain=DB` | `30` | Limit the volume gain in dB, int > 0. |
+
+The gain is on by default. It smoothly raises quiet input toward the target level, and leaves loud parts as is. 
+
+Without the `--probabilities-only` flag the program prints CSV: a header line, then one line per 10 ms frame:
+
+```sh
+bin/nvad sample/prepared.wav
+```
 
 ```
-Usage: firered_vad <wav_file> [options]
+frame,time_s,probability,speech
+0,0.000,0.00465393066,0
+...
+11770,117.700,0.557128906,1
+11771,117.710,0.683105469,1
+```
 
-Arguments:
-  wav_file                   16 kHz mono 16-bit PCM WAV
-Options:
-  --probabilities-only       print "<frame>\t<probability>" lines only
-  --no-gain                  turn the gain off
-  --target=DBFS              target level (default -23)
-  --silence-threshold=DBFS   no gain below this level (default -70)
-  --attack-ms=MS             gain decrease time (default 100)
-  --release-ms=MS            gain increase time (default 500)
-  --max-gain=DB              gain cap (default 30)
-Example:
-  firered_vad sample/prepared.wav --probabilities-only
+### Find speech segments
+
+`python3 -m nvad.run` runs the application and adds post-processing:
+
+* mathematical smoothing of probabilities,
+* skip false positive shorter than a short word,
+* groups frames into speech segments,
+* add padding (sound to the beginniong and the end of each segment).
+
+It prints a list of speech intervals, one per line.
+
+```sh
+python3 -m nvad.run <wav_file> [options]
 ```
 
 | Parameter | Default | Description |
 |---|---|---|
-| `wav_file` | required | Input audio: WAV, 16 kHz; PCM 8/16/32-bit or float 32-bit; several channels are averaged to mono. Other sample rates print a warning. |
-| `--probabilities-only` | off | Prints `<frame>\t<probability>` lines only. |
-| `--no-gain` | gain on | Turns the gain off. Cannot be combined with the five settings below. |
-| `--target=DBFS` | `-23` | Target frame level in dBFS (RMS), at most 0. |
-| `--silence-threshold=DBFS` | `-70` | Frames below this level get no gain; must be below `--target`. |
-| `--attack-ms=MS` | `100` | Time for the gain to decrease, greater than 0. |
-| `--release-ms=MS` | `500` | Time for the gain to increase, greater than 0. |
-| `--max-gain=DB` | `30` | Largest gain in dB, at least 0. |
-
-A setting takes its value after `=` or in the next argument (`--max-gain 20`).
-Options may follow the WAV path in any order. An unknown or repeated option, a
-missing or invalid value, or a second positional argument prints an error and
-the help, and the program exits with status 1.
-
-The gain is on by default. It raises quiet input toward the target level
-(it never lowers loud input) by adding a gain per 10 ms frame to the features;
-the WAV is not changed. Use `--no-gain` for the plain model output.
-
-The program prints one line per 10 ms frame with the speech probability.
-A frame with probability above 0.5 is marked `SPEECH`. The program does not
-merge frames into segments; `firered_vad_ncnn.run` does that.
-
-The model is embedded when the program is built. To use another model, put
-the four files with the same names as in `model/` into a directory and
-configure with `-DFIRERED_MODEL_DIR=<dir>`.
-
-Default output:
-
-```sh
-build/firered_vad sample/prepared.wav
-```
-
-```
-Frame    0: time=0.000s, confidence=0.00465393066, silence
-Frame    1: time=0.010s, confidence=0.0037727356, silence
-```
-
-Probabilities only:
-
-```sh
-build/firered_vad sample/prepared.wav --probabilities-only
-```
-
-```
-0	0.00465393066
-1	0.0037727356
-```
-
-Without the gain:
-
-```sh
-build/firered_vad sample/prepared.wav --probabilities-only --no-gain
-```
-
-### Segmentation
-
-`python3 -m firered_vad_ncnn.run` runs the inference program and applies
-FireRedVAD's non-streaming post-processing. It prints one speech segment per
-line: start and end in seconds, separated by a tab.
-
-```
-python3 -m firered_vad_ncnn.run <wav_file> [options]
-```
-
-| Parameter | Default | Description |
-|---|---|---|
-| `wav_file` | required | Input audio: WAV, 16 kHz, mono, 16-bit PCM |
-| `--executable` | `build/firered_vad` | Inference program |
-| `--gain` / `--no-gain` | gain on | Raise the level of quiet input (passed to the program) |
-| `--json` | off | Print JSON with the options and segments instead of text |
-
-Segmentation options. The defaults are FireRedVAD's non-streaming defaults.
-Durations are in seconds; one frame is 10 ms.
-
-| Parameter | Default | Description |
-|---|---|---|
-| `--threshold` | `0.4` | Speech probability threshold, 0 to 1 |
-| `--smooth-window` | `5` | Probability smoothing window, in frames |
-| `--min-speech` | `0.2` | Drop speech shorter than this |
-| `--min-silence` | `0.2` | A pause must last this long to end a segment |
-| `--max-speech` | `20` | Split segments longer than this at the lowest probability |
-| `--merge-silence` | `0` | Join segments separated by a shorter pause |
-| `--padding` | `0` | Extend each segment by this on both sides |
+| `wav_file` |  | Input WAV file |
+| `--executable=PATH` | `build/nvad` | Inference program |
+| `--frames` | | Print segments as frame numbers instead of seconds |
+| `--json` | | Print JSON with the options and segments instead of text |
+| `--no-gain` | | Turn off the gain that raises the level of quiet input (on by default) |
+| `--threshold=P` | `0.4` | Probabilities above the threshold count as speech |
+| `--padding=SEC` | `0` | Extend each segment by this on start and end, sec (float) |
+| `--min-speech=SEC` | `0.2` | Minimum speech duration in seconds (float) |
+| `--min-silence=SEC` | `0.2` | Minimum silence duration to end a segment (float) |
+| `--max-speech=SEC` | `20` | Split segments longer than this at the lowest probability (float) |
+| `--merge-silence=SEC` | `0` | Join segments separated by a pause shorter than this (float) |
+| `--smooth-window=FRAMES` | `5` | Probability smoothing window, in frames |
 
 Examples:
 
 ```sh
-python3 -m firered_vad_ncnn.run sample/prepared.wav
-```
-
-```
-0.230	3.370
-4.300	6.660
-7.930	8.830
+python3 -m nvad.run sample/prepared.wav
 ```
 
 ```sh
-python3 -m firered_vad_ncnn.run sample/prepared.wav --threshold 0.6 --padding 0.2 --merge-silence 0.5 --json
+python3 -m nvad.run sample/prepared.wav --executable=./bin/nvad --threshold=0.6 --padding=0.2 --merge-silence=0.5 --json
 ```
 
-```
-{
-  "wav": "sample/prepared.wav",
-  "options": {"threshold": 0.6, "smooth_window": 5, "min_speech": 0.2, "min_silence": 0.2, "max_speech": 20.0, "merge_silence": 0.5, "padding": 0.2, "gain": true},
-  "segments": [
-    [0.04, 3.54],
-    [4.12, 6.82],
-    ...
-  ]
-}
-```
-
-### Python library
+### As python library
 
 `detect_speech` takes the same options as keyword arguments, with underscores
 instead of dashes, and returns a list of `(start, end)` pairs in seconds.
 The package uses only the Python standard library.
 
 ```python
-from firered_vad_ncnn.run import detect_speech
+from nvad.run import detect_speech
 
 segments = detect_speech("my.wav", padding=0.2, merge_silence=0.5)
 ```
 
-`executable` defaults to `build/firered_vad` in this repository. `gain=False`
+`frames=True` returns `(start_frame, end_frame)` pairs instead of seconds.
+`executable` defaults to `build/nvad` in this repository. `gain=False`
 turns the gain off:
 
 ```python
 segments = detect_speech("my.wav", gain=False)
 ```
 
+## Testing
+
+See [docs/testing.md](docs/testing.md): C++ unit tests, Python unit tests,
+integration and acceptance tests, and the sanitizer build with leak check.
+
+`scripts/fetch_sample.sh` downloads a two-minute AMI recording
+(`prepared.wav`) and its reference segmentation (`manifest.json`) from the
+GitHub release `sample-v1` into `sample/` and checks SHA-256. The sample is not stored
+in git.
+
 ## Building with existing NCNN
 
-The root `CMakeLists.txt` may build with NCNN runtime provided instead of downloading and building one. It looks for NCNN in this order:
+The root `CMakeLists.txt` may build with NCNN runtime provided instead of building one. It looks for NCNN in this order:
 
 1. An `ncnn` CMake target that already exists, for example when a parent
    project adds NCNN with `add_subdirectory` or `FetchContent`:
 
    ```cmake
    add_subdirectory(third_party/ncnn)
-   add_subdirectory(third_party/FireRedVAD)
+   add_subdirectory(third_party/nVAD)
    ```
 
 2. An installed NCNN found with `find_package(ncnn CONFIG)`. Set `ncnn_DIR` to
@@ -221,18 +195,13 @@ neither `NCNN_ROOT` nor `ncnn_DIR` is set and `runtime/ncnn/` is empty:
 NCNN_ROOT=/path/to/ncnn/install sh scripts/setup.sh
 ```
 
-The model uses the `Gemm` and `ConvolutionDepthWise1D` layers, so older NCNN
-releases may fail to load it. NCNN `20260113` and `20261020` produce the same
-result on the sample. To check another version, build against it and run the
-[acceptance test](docs/testing.md#acceptance-test).
-
 ## NCNN model conversion (to reproduce)
 
 ```sh
 sh scripts/convert_model.sh
 ```
 
-That command downloads the FireRedVAD checkpoint from Hugging Face, installs dependencies, and gemerates files in NCNN format in `model/`.
+That command downloads the FireRedVAD checkpoint from Hugging Face, installs dependencies, and generates files in NCNN format in `model/`.
 
 ## Models and data
 
