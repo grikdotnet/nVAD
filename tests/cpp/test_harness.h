@@ -33,6 +33,9 @@ struct Registrar {
 // Directory for temporary files written by tests.
 inline std::string temp_dir() {
   const char* dir = getenv("TMPDIR");
+#ifdef _WIN32
+  if (!dir || !*dir) dir = getenv("TEMP");
+#endif
   std::string d = (dir && *dir) ? dir : "/tmp";
   if (d.back() != '/') d += '/';
   return d;

@@ -21,7 +21,7 @@ from nvad.vad_postprocess import VadPostprocessor
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_EXECUTABLE = ROOT / "build" / "nvad"
+DEFAULT_EXECUTABLE = ROOT / "build" / ("nvad.exe" if sys.platform == "win32" else "nvad")
 FRAMES_PER_SECOND = 100
 PROBABILITY_LINE = re.compile(r"^(\d+)\t([+\-0-9.eE]+)$")
 

@@ -1,10 +1,25 @@
 cmake_minimum_required(VERSION 3.13)
+if(POLICY CMP0091)
+  cmake_policy(SET CMP0091 NEW)  # enables CMAKE_MSVC_RUNTIME_LIBRARY (CMake 3.15+)
+endif()
 project(nvad VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# MSVC: link the C++ runtime statically (/MT), so nvad.exe does not need the
+# Visual C++ Redistributable. NCNN must use the same runtime
+# (scripts/build_ncnn.ps1 does). For an NCNN built with /MD, configure with
+# -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL. A parent project that provides
+# the ncnn target selects the runtime itself.
+if(MSVC AND NOT TARGET ncnn AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+  if(CMAKE_VERSION VERSION_LESS 3.15)
+    message(FATAL_ERROR "Building with MSVC needs CMake 3.15 or newer")
+  endif()
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
 find_package(Threads REQUIRED)
@@ -67,7 +82,8 @@ else()
     if(NOT NCNN_INCLUDE_DIR OR NOT NCNN_LIBRARY)
       message(FATAL_ERROR
         "NCNN not found. Set NCNN_ROOT to an NCNN install prefix, set ncnn_DIR to "
-        "the directory with ncnnConfig.cmake, or run scripts/build_ncnn.sh.")
+        "the directory with ncnnConfig.cmake, or run scripts/build_ncnn.sh "
+        "(scripts/build_ncnn.ps1 on Windows).")
     endif()
     add_library(firered_ncnn_external INTERFACE)
     target_include_directories(firered_ncnn_external INTERFACE "${NCNN_INCLUDE_DIR}")
@@ -84,6 +100,13 @@ if(FIRERED_NCNN_TARGET STREQUAL "firered_ncnn_external")
     message(FATAL_ERROR
       "NCNN must be a static library (${CMAKE_STATIC_LIBRARY_SUFFIX}), but found "
       "${NCNN_LIBRARY}. Build NCNN with -DNCNN_SHARED_LIB=OFF (scripts/build_ncnn.sh does).")
+  endif()
+  # On Windows the import library of a DLL is also ncnn.lib: look for the DLL.
+  get_filename_component(_firered_ncnn_dir "${NCNN_LIBRARY}" DIRECTORY)
+  if(WIN32 AND (EXISTS "${_firered_ncnn_dir}/ncnn.dll" OR EXISTS "${_firered_ncnn_dir}/../bin/ncnn.dll"))
+    message(FATAL_ERROR
+      "NCNN must be a static library, but ${NCNN_LIBRARY} belongs to ncnn.dll. "
+      "Build NCNN with -DNCNN_SHARED_LIB=OFF (scripts/build_ncnn.ps1 does).")
   endif()
 else()
   set(_firered_ncnn_real "${FIRERED_NCNN_TARGET}")
@@ -187,6 +210,10 @@ if(NOT WIN32)
   target_link_libraries(nvad PRIVATE m)
 endif()
 nvad_enable_sanitizers(nvad)
+# The same path on all systems: build/nvad (nvad.exe on Windows). The generator
+# expression stops Visual Studio from adding a Release/ or Debug/ directory.
+set_target_properties(nvad PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")
 
 # Unit tests of the C++ frontend (WAV reader, FFT, fbank) and CMVN helpers.
 # They do not need NCNN. Run with: ctest --test-dir build --output-on-failure
@@ -210,5 +237,7 @@ if(FIRERED_BUILD_TESTS)
     target_link_libraries(nvad_unit_tests PRIVATE m)
   endif()
   nvad_enable_sanitizers(nvad_unit_tests)
+  set_target_properties(nvad_unit_tests PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")
   add_test(NAME nvad_unit_tests COMMAND nvad_unit_tests)
 endif()

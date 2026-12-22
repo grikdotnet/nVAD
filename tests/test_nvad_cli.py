@@ -297,7 +297,7 @@ class GainOptionsTest(unittest.TestCase):
         lines = self.run_program("--help").stdout.splitlines()
         index = lines.index("Example:")
         words = lines[index + 1].split()
-        self.assertEqual(words[0], "nvad")
+        self.assertEqual(words[0], EXECUTABLE.name)  # nvad.exe on Windows
         result = subprocess.run([str(EXECUTABLE)] + words[1:], capture_output=True,
                                 text=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stderr)

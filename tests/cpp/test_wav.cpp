@@ -1,7 +1,11 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <string>
 #include <vector>
@@ -56,13 +60,21 @@ std::string s16(const std::vector<int16_t>& v) {
   return b;
 }
 
+int process_id() {
+#ifdef _WIN32
+  return _getpid();
+#else
+  return getpid();
+#endif
+}
+
 // Writes bytes to a unique temporary file and removes it at scope end.
 struct TempFile {
   std::string path;
   explicit TempFile(const std::string& bytes) {
     static int counter = 0;
     path = testing::temp_dir() + "firered_wav_test_" +
-           std::to_string(getpid()) + "_" + std::to_string(counter++) + ".wav";
+           std::to_string(process_id()) + "_" + std::to_string(counter++) + ".wav";
     FILE* fp = fopen(path.c_str(), "wb");
     fwrite(bytes.data(), 1, bytes.size(), fp);
     fclose(fp);

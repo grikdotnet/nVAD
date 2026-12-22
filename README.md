@@ -42,6 +42,8 @@ Measurements for a 43-minute recording on an Apple M5:
 
 ## One-command setup
 
+For Windows, see [Building on Windows](#building-on-windows).
+
 Prerequisites: macOS or Linux, a C++ compiler, CMake 3.13+, Python 3.9+,
 `curl`, and `unzip`. The runtime tools use only the Python standard library.
 
@@ -59,6 +61,49 @@ Without the sample recording, the acceptance test is skipped. To download the sa
 ```sh
 sh scripts/fetch_sample.sh
 ```
+
+## Building on Windows
+
+Prerequisites: Visual Studio or Visual Studio Build Tools with the
+"Desktop development with C++" workload, and CMake 3.15+ (a version that
+supports your Visual Studio). Run the commands in PowerShell from the
+repository root.
+
+1. Download and build NCNN into `runtime/ncnn/` (once):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\build_ncnn.ps1
+   ```
+
+2. Build the inference program and the C++ unit tests:
+
+   ```powershell
+   cmake -S . -B build
+   cmake --build build --config Release
+   ```
+
+3. Run the C++ unit tests:
+
+   ```powershell
+   ctest --test-dir build -C Release --output-on-failure
+   ```
+
+The program is `build\nvad.exe`. NCNN, the model, and the C++ runtime
+are linked statically, so the program does not need the Visual C++
+Redistributable. The file is larger than on other systems, about 17 MB.
+
+The commands in [Usage](#usage) work in PowerShell as written, for example
+`build/nvad my.wav`. The segmentation tool needs Python 3.9+; if the `python3`
+command is missing, use `python`:
+
+```powershell
+python -m nvad.run my.wav
+```
+
+To use your own NCNN, build it with `-DNCNN_BUILD_WITH_STATIC_CRT=ON`, or
+configure nVAD with `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL` if NCNN
+uses the DLL runtime (`/MD`). With the DLL runtime, `nvad.exe` needs the
+Redistributable.
 
 ## Usage
 
@@ -183,7 +228,8 @@ The root CMakeLists.txt can link an NCNN static library that you already have, s
 2. An installed NCNN found with `find_package(ncnn CONFIG)`. Set `ncnn_DIR` to
    the directory with `ncnnConfig.cmake`, or `NCNN_ROOT` to the install prefix.
    The config file brings in NCNN's own dependencies, such as OpenMP or Vulkan.
-3. The NCNN install in `runtime/ncnn/`, built by `scripts/build_ncnn.sh`.
+3. The NCNN install in `runtime/ncnn/`, built by `scripts/build_ncnn.sh`
+   (`scripts/build_ncnn.ps1` on Windows).
 4. An install prefix under `NCNN_ROOT` with `include/` and `lib/libncnn.*` but
    no CMake config files.
 

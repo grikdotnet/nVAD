@@ -21,6 +21,30 @@ def write_wav(path, samples, sample_rate=16_000, channels=1):
         wav.writeframes(b"\x00\x00" * samples * channels)
 
 
+# Windows cannot start a shell script, so the stand-in is a batch file there.
+WINDOWS = os.name == "nt"
+FAKE_NAME = "fake_vad.cmd" if WINDOWS else "fake_vad"
+
+# Writes the arguments to "<itself>.argv", then prints "<itself>.out".
+FAKE_BATCH = """@echo off
+set "self=%~f0"
+type nul > "%self%.argv"
+:next
+if "%~1"=="" goto done
+>> "%self%.argv" echo(%~1
+shift
+goto next
+:done
+type "%self%.out"
+"""
+
+
+def write_script(path, shell, batch):
+    """Write an executable script: batch text on Windows, shell text elsewhere."""
+    path.write_text(batch if WINDOWS else shell)
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
 def write_fake_executable(path, probabilities):
     """A stand-in for build/nvad that prints fixed probabilities.
 
@@ -28,8 +52,10 @@ def write_fake_executable(path, probabilities):
     ".argv" (see argv_of).
     """
     lines = "".join("{}\t{}\\n".format(i, p) for i, p in enumerate(probabilities))
-    path.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.argv\"\nprintf '{}'\n".format(lines))
-    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    shell = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.argv\"\nprintf '{}'\n".format(lines)
+    if WINDOWS:
+        Path(str(path) + ".out").write_text(lines.replace("\\n", "\n"))
+    write_script(path, shell, FAKE_BATCH)
 
 
 def argv_of(executable):
@@ -97,7 +123,7 @@ class DetectSpeechTest(unittest.TestCase):
         # 2 seconds of audio = 198 frames (25 ms window, 10 ms shift).
         write_wav(self.wav, 32_000)
         self.frames = 1 + (32_000 - 400) // 160
-        self.exe = self.dir / "fake_vad"
+        self.exe = self.dir / FAKE_NAME
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -174,8 +200,9 @@ class DetectSpeechTest(unittest.TestCase):
         self.assertEqual([tuple(s) for s in result["segments"]], expected)
 
     def test_reports_program_error(self):
-        self.exe.write_text("#!/bin/sh\necho 'error: bad input' >&2\nexit 1\n")
-        self.exe.chmod(self.exe.stat().st_mode | stat.S_IEXEC)
+        write_script(self.exe,
+                     "#!/bin/sh\necho 'error: bad input' >&2\nexit 1\n",
+                     "@echo off\necho error: bad input>&2\nexit /b 1\n")
         with self.assertRaisesRegex(RuntimeError, "error: bad input"):
             detect_speech(self.wav, executable=self.exe)
         with contextlib.redirect_stderr(io.StringIO()):
@@ -246,7 +273,7 @@ class GainSwitchTest(unittest.TestCase):
         self.wav = self.dir / "audio.wav"
         write_wav(self.wav, 32_000)
         self.frames = 1 + (32_000 - 400) // 160
-        self.exe = self.dir / "fake_vad"
+        self.exe = self.dir / FAKE_NAME
         write_fake_executable(self.exe, [0.0] * self.frames)
 
     def tearDown(self):
