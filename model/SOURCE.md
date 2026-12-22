@@ -23,7 +23,7 @@ revision `7990aaccc6b7aec1e527743bd30201f2c4a03b8c`. They are kept locally in
 them against the checksums below. The project does not use `Stream-VAD` or `AED`;
 their checksums are listed for reference.
 
-License: Apache License 2.0 (see `LICENSES/FireRedVAD-Apache-2.0.txt`).
+License: Apache License 2.0 (see `LICENSE`).
 
 ```
 c87f6f13edf0f0ec7535ddfc9cc3387d9268cb234b70182d566c5e2edf3ca473  VAD/cmvn.ark

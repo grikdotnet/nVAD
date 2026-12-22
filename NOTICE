@@ -7,7 +7,7 @@ This project includes third-party material:
 
 1. FireRedVAD (model weights, CMVN statistics, model code, NCNN runtime parts)
    Copyright 2026 Xiaohongshu (FireRedTeam)
-   License: Apache License 2.0 (LICENSES/FireRedVAD-Apache-2.0.txt)
+   License: Apache License 2.0 (LICENSE)
    Source: https://github.com/FireRedTeam/FireRedVAD
            https://huggingface.co/FireRedTeam/FireRedVAD
    Files:  model/ (NCNN conversion of the FireRedVAD VAD weights and CMVN;
