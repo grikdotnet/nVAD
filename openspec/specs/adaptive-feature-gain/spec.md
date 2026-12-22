@@ -75,9 +75,9 @@ The gain SHALL use these defaults: `target` −23 dBFS, `silence_threshold` −7
 - **THEN** the two outputs are byte-identical
 
 ### Requirement: Acceptance gates still pass
-With the gain on by default, the acceptance test on `sample/prepared.wav` SHALL pass the existing gates in `tests/vad_eval.py` without changing them. Planned segments SHALL be compared with `sample/manifest.json`. Raw endpoints SHALL be compared with `tests/data/prepared_segments.json`, because the manifest splits continuous speech at 1:14.57 and 1:41.71. That file holds the raw segments of the program with the default gain, checked by listening.
+With the gain on by default, the acceptance test on `sample/prepared.wav` SHALL pass the gates in `tests/test_acceptance.py` (`ACCEPTANCE_GATES`). Planned segments SHALL be compared with `sample/manifest.json`. Raw endpoints SHALL be compared with `tests/data/prepared_segments.json`, because the manifest splits continuous speech at 1:14.57 and 1:41.71. That file holds the raw segments of the program with the default gain, checked by listening.
 
 #### Scenario: Sample acceptance with the gain
 - **WHEN** `tests/test_acceptance.py` runs with the default options
-- **THEN** precision, recall, F1, silence recall and segment coverage against `sample/manifest.json` meet the existing gates
-- **AND** the raw endpoint error against `tests/data/prepared_segments.json` meets the existing 1.5 s gate
+- **THEN** precision, recall, F1, silence recall and segment coverage against `sample/manifest.json` meet these gates
+- **AND** the raw endpoint error against `tests/data/prepared_segments.json` meets the 0.1 s gate

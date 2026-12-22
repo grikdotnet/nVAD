@@ -161,12 +161,12 @@ views:
   manifest splits continuous speech at 1:14.57 and 1:41.71. If the gain
   defaults or the model change, make that file again and check it by listening.
 
-The test passes when (`DEFAULT_GATES` in `tests/vad_eval.py`):
+The test passes when (`ACCEPTANCE_GATES` in `tests/test_acceptance.py`):
 
-- precision >= 0.98, recall >= 0.85, and F1 >= 0.90;
-- silence recall >= 0.50, which rejects an always-speech result;
-- every manifest segment is covered by at least 0.70;
-- no raw segment endpoint is farther than 1.5 seconds from its reference
+- precision >= 0.995, recall >= 0.98, and F1 >= 0.99;
+- silence recall >= 0.85, which rejects an always-speech result;
+- every manifest segment is covered by at least 0.95;
+- no raw segment endpoint is farther than 0.1 seconds from its reference
   (`tests/data/prepared_segments.json`).
 
 The current result (gain on): precision 0.9973, recall 0.9879, F1 0.9926,
