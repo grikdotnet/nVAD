@@ -127,10 +127,17 @@ class WavReader {
         return ReadSamples(fp, size, format);
       } else {
         // Skip other chunks (LIST, fact, ...). Chunks are padded to even size.
-        long skip = static_cast<long>(size) + (size & 1);
-        if (fseek(fp, skip, SEEK_CUR) != 0) {
-          fprintf(stderr, "Failed to seek over chunk\n");
-          return false;
+        // Seek in steps: long is 32-bit on Windows, so a size above 2 GB would
+        // become negative and move the position back.
+        uint64_t left = static_cast<uint64_t>(size) + (size & 1);
+        while (left > 0) {
+          const long step =
+              static_cast<long>(left < 0x40000000u ? left : 0x40000000u);
+          if (fseek(fp, step, SEEK_CUR) != 0) {
+            fprintf(stderr, "Failed to seek over chunk\n");
+            return false;
+          }
+          left -= step;
         }
       }
     }

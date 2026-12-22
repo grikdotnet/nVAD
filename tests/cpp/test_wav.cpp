@@ -289,6 +289,18 @@ TEST(wav_skips_odd_sized_chunk_with_padding_byte) {
   CHECK_EQ(reader.data()[1], 2.0f);
 }
 
+// On Windows long is 32-bit: a size above 2 GB used to move the position back
+// to the same chunk, and the reader never returned.
+TEST(wav_rejects_chunk_with_huge_size) {
+  for (uint32_t size : {0x80000000u, 0xFFFFFFF8u, 0xFFFFFFFFu}) {
+    std::string huge = "LIST";
+    put_u32(&huge, size);
+    TempFile f(make_wav(1, 16000, 16, s16({1, 2}), huge));
+    vad::WavReader reader;
+    CHECK(!reader.Open(f.path));
+  }
+}
+
 TEST(wav_rejects_truncated_data) {
   std::string bytes = make_wav(1, 16000, 16, s16({1, 2, 3, 4}));
   bytes.resize(bytes.size() - 3);  // header still says 8 bytes of data

@@ -38,6 +38,15 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+C++ unit tests on Windows, in PowerShell. First build NCNN as described in
+[Building on Windows](../README.md#building-on-windows), then run:
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
 Run only the C++ tests whose names contain a word, for example `wav`:
 
 ```sh

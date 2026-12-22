@@ -2,21 +2,27 @@
 
 This is a Voice Activity Detection utility. It achieves these goals:
 
-1. A single 6.5 MB executable that just works. The runtime, the model, and the pre-processing are included. No dependencies.
+1. A single executable that just works. The runtime, the model, and the pre-processing are included. No dependencies.
 2. In real-life quiet recordings it detects speech significantly better.
 3. It works with different WAV encodings.
 
-## Why
+### Dependence on the sound volume level
 
-Models for voice activity detection are about 3 MB, but the PyTorch runtime is over 600 MB, and ONNX Runtime is over 100 MB. This solution embeds the NCNN runtime, the FireRedVAD model, and an application for adaptive volume adjustment. The separate FireRedVAD weights in the NCNN format are in `model/`.
+VAD models don't recognize quiet speech well. After a series of experiments, I implemented an adaptive gain of the sound volume.
 
-VAD models depend on the speech volume level. They don't recognize quiet speech well. After a series of experiments, I implemented an adaptive gain of the sound volume.
+Tests with 5 hours of recordings from AMI, NOTSOFAR, DiPCo, and AliMeeting public datasets:
 
-For 2.5 hours of quiet recordings of meetings from the public AMI dataset:
+| Group | Speech level | Missed without gain | Missed with gain |
+|---|---|---|---|
+| Quiet | −57 to −51 dBFS | 42% | 8% |
+| Medium | −46 to −37 dBFS | 5.6% | 2.4% |
+| Loud | −29 to −24 dBFS | about 1% | about 1% |
 
-* the share of missed speech decreases from 37% (original) to 7% (with volume gain);
-* the duration of the missed speech becomes 5 times shorter;
-* the share of false positive frames increases from 0.6% to 2.2%.
+The share of frames that were wrongly marked as speech increased from 0.18% without gain to 1.94% with gain (% of total  duration, 200ms collar).
+
+### Convenience
+
+A voice activity detection model is only about 3 MB, but it usually needs a much larger runtime: over 600 MB for PyTorch or over 100 MB for ONNX Runtime. This solution embeds the NCNN runtime, the FireRedVAD model, and an application for adaptive volume adjustment. 
 
 The program reads WAV files with a 16 kHz sample rate in these encodings:
 
@@ -30,19 +36,19 @@ The segmentation tool `nvad.run` accepts the same files.
 
 A file with another sample rate is rejected with an error. 24-bit PCM and compressed formats (MP3, FLAC, OGG) are not supported.
 
-### System resource consumption
+### System resources
 
-The sound recording is processed as a whole in one CPU thread.
+The executable file size is 7MB for MacOS, 12.5MB for Linux, 16MB for Windows. 
 
-Measurements for a 43-minute recording on an Apple M5:
+The sound recording is processed as a whole in one CPU thread. The memory consumption depends on the duration of the recording. 
 
-* Time: 7 seconds, which is RTFx 377 (377 times faster than real time)
+Measurements of processing of a 43-minute recording:
+
+* Time: 7 seconds (RTFx 377) with Apple M5,  8 seconds with Intel I7 gen. 13
 * Peak memory footprint: 1.7 GB of RAM
 * 4.3 instructions per CPU cycle
 
 ## One-command setup
-
-For Windows, see [Building on Windows](#building-on-windows).
 
 Prerequisites: macOS or Linux, a C++ compiler, CMake 3.13+, Python 3.9+,
 `curl`, and `unzip`. The runtime tools use only the Python standard library.
@@ -65,45 +71,25 @@ sh scripts/fetch_sample.sh
 ## Building on Windows
 
 Prerequisites: Visual Studio or Visual Studio Build Tools with the
-"Desktop development with C++" workload, and CMake 3.15+ (a version that
-supports your Visual Studio). Run the commands in PowerShell from the
+"Desktop development with C++" workload, and CMake 3.15+. Run the commands in PowerShell from the
 repository root.
 
-1. Download and build NCNN into `runtime/ncnn/` (once):
+1. The script downloads and builds NCNN into `runtime/ncnn/` (once):
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\build_ncnn.ps1
    ```
 
-2. Build the inference program and the C++ unit tests:
+2. Build the inference program:
 
    ```powershell
    cmake -S . -B build
    cmake --build build --config Release
    ```
 
-3. Run the C++ unit tests:
-
-   ```powershell
-   ctest --test-dir build -C Release --output-on-failure
-   ```
-
 The program is `build\nvad.exe`. NCNN, the model, and the C++ runtime
 are linked statically, so the program does not need the Visual C++
 Redistributable. The file is larger than on other systems, about 17 MB.
-
-The commands in [Usage](#usage) work in PowerShell as written, for example
-`build/nvad my.wav`. The segmentation tool needs Python 3.9+; if the `python3`
-command is missing, use `python`:
-
-```powershell
-python -m nvad.run my.wav
-```
-
-To use your own NCNN, build it with `-DNCNN_BUILD_WITH_STATIC_CRT=ON`, or
-configure nVAD with `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL` if NCNN
-uses the DLL runtime (`/MD`). With the DLL runtime, `nvad.exe` needs the
-Redistributable.
 
 ## Usage
 
@@ -209,9 +195,8 @@ See [docs/testing.md](docs/testing.md): C++ unit tests, Python unit tests,
 integration and acceptance tests, and the sanitizer build with leak check.
 
 `scripts/fetch_sample.sh` downloads a two-minute AMI recording
-(`prepared.wav`) and its reference segmentation (`manifest.json`) from the
-GitHub release `sample-v1` into `sample/` and checks SHA-256. The sample is not stored
-in git.
+from the
+GitHub release `sample-v1` into `sample/` and checks SHA-256.
 
 ## Building with an existing NCNN
 
@@ -242,7 +227,9 @@ neither `NCNN_ROOT` nor `ncnn_DIR` is set and `runtime/ncnn/` is empty:
 NCNN_ROOT=/path/to/ncnn/install sh scripts/setup.sh
 ```
 
-## NCNN model conversion (to reproduce)
+## NCNN model conversion
+
+The separate FireRedVAD weights in the NCNN format are in the [Huggingface](https://huggingface.co/grikdotnet/FireRedVAD-ncnn) repo.
 
 ```sh
 sh scripts/convert_model.sh
