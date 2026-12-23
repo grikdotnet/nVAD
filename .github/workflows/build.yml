@@ -100,6 +100,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For .github/release-notes.md. Must be first: checkout empties the directory.
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -115,6 +118,8 @@ jobs:
           sha256sum nvad-* > SHA256SUMS
           # The release already exists when the tag was created on the GitHub site.
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --generate-notes
+            # The list of changes is added after the text from the file.
+            gh release create "$TAG" --verify-tag --generate-notes \
+              --notes-file ../.github/release-notes.md
           fi
           gh release upload "$TAG" nvad-* SHA256SUMS --clobber
