@@ -1,0 +1,120 @@
+# Build and test nVAD on Linux, macOS and Windows.
+# The programs are saved as artifacts of each run. A pushed version tag (v1.0.0)
+# also attaches them to the GitHub release with that tag.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Used by the NCNN build, the cache key and the NCNN license download.
+  NCNN_VERSION: "20261020"
+  # The oldest macOS that can run the program. Ignored on other systems.
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash  # on Windows: Git Bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu runner: a program built there also starts on newer systems.
+          - { target: linux-x86_64, runner: ubuntu-22.04 }
+          - { target: linux-arm64, runner: ubuntu-22.04-arm }
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: macos-x86_64, runner: macos-15-intel }
+          - { target: windows-x86_64, runner: windows-2022 }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache NCNN
+        uses: actions/cache@v6
+        with:
+          path: runtime/ncnn
+          key: ncnn-${{ env.NCNN_VERSION }}-${{ matrix.runner }}-${{ hashFiles('scripts/build_ncnn.*') }}
+
+      - name: Download the sample for the acceptance test
+        run: |
+          # Git Bash keeps shasum in this directory; other systems do not have it.
+          PATH="/usr/bin/core_perl:$PATH" sh scripts/fetch_sample.sh
+
+      - name: Build and test
+        if: runner.os != 'Windows'
+        run: sh scripts/setup.sh
+
+      - name: Build and test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Stop when any program fails, not only the last one.
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not (Test-Path runtime/ncnn/lib)) {
+            ./scripts/build_ncnn.ps1 $env:NCNN_VERSION
+          }
+          cmake -S . -B build
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+          python -m unittest discover -s tests -v
+
+      - name: Package
+        env:
+          PACKAGE: nvad-${{ matrix.target }}
+        run: |
+          mkdir -p "dist/$PACKAGE"
+          PROGRAM=build/nvad
+          if [ "$RUNNER_OS" = Windows ]; then PROGRAM=build/nvad.exe; fi
+          cp "$PROGRAM" LICENSE NOTICE README.md "dist/$PACKAGE/"
+          # NCNN is linked into the program, so its license goes with it.
+          curl -fL --retry 3 -o "dist/$PACKAGE/LICENSE-ncnn.txt" \
+            "https://raw.githubusercontent.com/Tencent/ncnn/$NCNN_VERSION/LICENSE.txt"
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "$PACKAGE.zip" "$PACKAGE"
+          else
+            tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nvad-${{ matrix.target }}
+          path: dist/nvad-${{ matrix.target }}.*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Attach the programs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum nvad-* > SHA256SUMS
+          # The release already exists when the tag was created on the GitHub site.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --generate-notes
+          fi
+          gh release upload "$TAG" nvad-* SHA256SUMS --clobber
