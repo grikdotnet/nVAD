@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Convert the released non-streaming FireRedVAD checkpoint to NCNN."""
+"""Convert the released non-streaming FireRedVAD checkpoint to NNEF for tract."""
 
 import argparse
+import hashlib
+import io
 import math
 from pathlib import Path
 import shutil
-import subprocess
-import sys
+import tarfile
 
 import kaldiio
 import numpy as np
 import torch
 import torch.nn as nn
-
+import tract
 
 from nvad.fireredvad.detect_model import DetectModel
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_FILES = (
-    "firered_vad_non_stream.ncnn.param",
-    "firered_vad_non_stream.ncnn.bin",
+    "firered_vad_non_stream.nnef.tar",
     "cmvn_means.bin",
     "cmvn_istd.bin",
 )
@@ -56,20 +56,26 @@ def export_cmvn(cmvn_path, output_dir):
     inverse_std.tofile(str(output_dir / "cmvn_istd.bin"))
 
 
-def convert(model_dir, output_dir, work_dir, fp16=False):
+def write_reproducible_tar(source_path, output_path):
+    """Copy a tar file with a fixed entry order and without file times and owners."""
+    with tarfile.open(str(source_path)) as source:
+        contents = {entry.name: source.extractfile(entry).read() for entry in source if entry.isfile()}
+    if "graph.nnef" not in contents:
+        raise RuntimeError("the NNEF export has no graph.nnef")
+    with tarfile.open(str(output_path), "w", format=tarfile.USTAR_FORMAT) as output:
+        for name in sorted(contents, key=lambda name: (name != "graph.nnef", name)):
+            entry = tarfile.TarInfo(name)
+            entry.size = len(contents[name])
+            entry.mode = 0o644
+            output.addfile(entry, io.BytesIO(contents[name]))
+
+
+def convert(model_dir, output_dir, work_dir):
     checkpoint = model_dir / "model.pth.tar"
     cmvn = model_dir / "cmvn.ark"
     for required in (checkpoint, cmvn):
         if not required.is_file():
             raise FileNotFoundError(required)
-
-    pnnx = shutil.which("pnnx")
-    if pnnx is None:
-        candidate = Path(sys.executable).with_name("pnnx")
-        if candidate.is_file():
-            pnnx = str(candidate)
-        else:
-            raise RuntimeError("pnnx is not on PATH or beside the active Python executable")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     if work_dir.exists():
@@ -95,15 +101,9 @@ def convert(model_dir, output_dir, work_dir, fp16=False):
         dynamo=False,
     )
 
-    command = [
-        pnnx,
-        str(onnx_path),
-        "inputshape=[1,100,80]",
-        "inputname=feat",
-        "outputname=probs",
-        "fp16={}".format(1 if fp16 else 0),
-    ]
-    subprocess.run(command, cwd=str(work_dir), check=True)
+    raw_path = work_dir / "tract_export.nnef.tar"
+    tract.nnef().write_model_to_tar(tract.onnx().load(str(onnx_path)).into_model(), str(raw_path))
+    write_reproducible_tar(raw_path, work_dir / "firered_vad_non_stream.nnef.tar")
     export_cmvn(cmvn, work_dir)
 
     expected = [work_dir / name for name in MODEL_FILES]
@@ -112,6 +112,7 @@ def convert(model_dir, output_dir, work_dir, fp16=False):
         raise RuntimeError("conversion did not produce: {}".format(", ".join(missing)))
     for path in expected:
         shutil.copyfile(str(path), str(output_dir / path.name))
+        print("{}  {}".format(hashlib.sha256(path.read_bytes()).hexdigest(), path.name))
     print("Converted non-streaming FireRedVAD to {}".format(output_dir))
 
 
@@ -120,12 +121,11 @@ def main():
     parser.add_argument("--model-dir", type=Path, default=ROOT / "model" / "pytorch" / "VAD",
                         help="directory with the original model.pth.tar and cmvn.ark")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "model",
-                        help="directory for the NCNN model and CMVN files")
+                        help="directory for the NNEF model and CMVN files")
     parser.add_argument("--work-dir", type=Path, default=ROOT / "build" / "convert",
-                        help="directory for intermediate ONNX and PNNX files")
-    parser.add_argument("--fp16", action="store_true", help="write fp16 NCNN weights instead of parity-oriented fp32")
+                        help="directory for intermediate ONNX and NNEF files")
     args = parser.parse_args()
-    convert(args.model_dir.resolve(), args.output_dir.resolve(), args.work_dir.resolve(), fp16=args.fp16)
+    convert(args.model_dir.resolve(), args.output_dir.resolve(), args.work_dir.resolve())
 
 
 if __name__ == "__main__":

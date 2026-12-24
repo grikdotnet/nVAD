@@ -22,7 +22,7 @@ The share of frames that were wrongly marked as speech increased from 0.18% with
 
 ### Convenience
 
-A voice activity detection model is only about 3 MB, but it usually needs a much larger runtime: over 600 MB for PyTorch or over 100 MB for ONNX Runtime. This solution embeds the NCNN runtime, the FireRedVAD model, and an application for adaptive volume adjustment. 
+A voice activity detection model is only about 3 MB, but it usually needs a much larger runtime: over 600 MB for PyTorch or over 100 MB for ONNX Runtime. This solution is written in Rust. It embeds the [tract](https://github.com/sonos/tract) inference engine, the FireRedVAD model, and an application for adaptive volume adjustment. 
 
 The program reads WAV files with a 16 kHz sample rate in these encodings:
 
@@ -38,29 +38,28 @@ A file with another sample rate is rejected with an error. 24-bit PCM and compre
 
 ### System resources
 
-The executable file size is 7MB for MacOS, 12.5MB for Linux, 16MB for Windows. 
+The executable file size is about 15 MB.
 
 The sound recording is processed as a whole in one CPU thread. The memory consumption depends on the duration of the recording. 
 
 Measurements of processing of a 43-minute recording:
 
-* Time: 7 seconds (RTFx 377) with Apple M5,  8 seconds with Intel I7 gen. 13
-* Peak memory footprint: 1.7 GB of RAM
-* 4.3 instructions per CPU cycle
+* Time: 2.6 seconds (RTFx 1000) with Apple M5
+* Peak memory footprint: 1.0 GB of RAM
 
 ## One-command setup
 
-Prerequisites: macOS or Linux, a C++ compiler, CMake 3.13+, Python 3.9+,
-`curl`, and `unzip`. The runtime tools use only the Python standard library.
+Prerequisites: macOS or Linux, [Rust](https://rustup.rs/) 1.91+, a C compiler
+(Rust uses its linker), and Python 3.9+. With `rustup`, Cargo installs the Rust version
+from `rust-toolchain.toml` automatically. The runtime tools use only the Python standard library.
 
 ```sh
 sh scripts/setup.sh
 ```
 
-NCNN is downloaded and statically linked into the runtime engine.
-
-`scripts/setup.sh` builds NCNN into `runtime/ncnn/` (once), builds the inference
-program `build/nvad` and the C++ unit tests, and runs all tests.
+`scripts/setup.sh` runs the Rust unit tests, builds the inference program `build/nvad`,
+and runs the Python tests. The first build downloads the Rust packages listed in
+`Cargo.lock` from crates.io.
 
 Without the sample recording, the acceptance test is skipped. To download the sample, run:
 
@@ -71,25 +70,18 @@ sh scripts/fetch_sample.sh
 ## Building on Windows
 
 Prerequisites: Visual Studio or Visual Studio Build Tools with the
-"Desktop development with C++" workload, and CMake 3.15+. Run the commands in PowerShell from the
-repository root.
+"Desktop development with C++" workload, and [Rust](https://rustup.rs/) 1.91+.
+Run these commands in PowerShell from the repository root:
 
-1. The script downloads and builds NCNN into `runtime/ncnn/` (once):
+```powershell
+cargo build --release --locked
+New-Item -ItemType Directory -Force build
+Copy-Item target\release\nvad.exe build\
+```
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\build_ncnn.ps1
-   ```
-
-2. Build the inference program:
-
-   ```powershell
-   cmake -S . -B build
-   cmake --build build --config Release
-   ```
-
-The program is `build\nvad.exe`. NCNN, the model, and the C++ runtime
+The program is `build\nvad.exe`. The inference engine, the model, and the C runtime
 are linked statically, so the program does not need the Visual C++
-Redistributable. The file is larger than on other systems, about 17 MB.
+Redistributable.
 
 ## Usage
 
@@ -123,10 +115,10 @@ build/nvad sample/prepared.wav
 
 ```
 frame,time_s,probability,speech
-0,0.000,0.00465393066,0
+0,0.000,0.00467061996,0
 ...
-11770,117.700,0.557128906,1
-11771,117.710,0.683105469,1
+11770,117.700,0.55616653,1
+11771,117.710,0.682798564,1
 ```
 
 ### Find speech segments
@@ -191,56 +183,39 @@ segments = detect_speech("my.wav", gain=False)
 
 ## Testing
 
-See [docs/testing.md](docs/testing.md): C++ unit tests, Python unit tests,
-integration and acceptance tests, and the sanitizer build with leak check.
+See [docs/testing.md](docs/testing.md): Rust unit tests, Python unit tests,
+integration, reference and acceptance tests.
 
 `scripts/fetch_sample.sh` downloads a two-minute AMI recording
 from the
 GitHub release `sample-v1` into `sample/` and checks SHA-256.
 
-## Building with an existing NCNN
+## Building with another model
 
-The root CMakeLists.txt can link an NCNN static library that you already have, so NCNN is not downloaded and compiled again. NCNN is embedded in the executable in both cases. It looks for NCNN library in this order:
-
-1. An `ncnn` CMake target that already exists, for example when a parent
-   project adds NCNN with `add_subdirectory` or `FetchContent`:
-
-   ```cmake
-   add_subdirectory(third_party/ncnn)
-   add_subdirectory(third_party/nVAD)
-   ```
-
-2. An installed NCNN found with `find_package(ncnn CONFIG)`. Set `ncnn_DIR` to
-   the directory with `ncnnConfig.cmake`, or `NCNN_ROOT` to the install prefix.
-   The config file brings in NCNN's own dependencies, such as OpenMP or Vulkan.
-3. The NCNN install in `runtime/ncnn/`, built by `scripts/build_ncnn.sh`
-   (`scripts/build_ncnn.ps1` on Windows).
-4. An install prefix under `NCNN_ROOT` with `include/` and `lib/libncnn.*` but
-   no CMake config files.
-
-NCNN must be a static library: configuration fails when it finds a shared one.
-
-`scripts/setup.sh` runs `scripts/build_ncnn.sh` (NCNN `20261020`) only when
-neither `NCNN_ROOT` nor `ncnn_DIR` is set and `runtime/ncnn/` is empty:
+The build embeds three files from `model/`: `firered_vad_non_stream.nnef.tar`,
+`cmvn_means.bin` and `cmvn_istd.bin`. To embed files with the same names from another directory,
+set the environment variable `FIRERED_MODEL_DIR` to its absolute path:
 
 ```sh
-NCNN_ROOT=/path/to/ncnn/install sh scripts/setup.sh
+FIRERED_MODEL_DIR=/path/to/model sh scripts/setup.sh
 ```
 
-## NCNN model conversion
-
-The separate FireRedVAD weights in the NCNN format are in the [Huggingface](https://huggingface.co/grikdotnet/FireRedVAD-ncnn) repo.
+## Model conversion
 
 ```sh
 sh scripts/convert_model.sh
 ```
 
-This command downloads the FireRedVAD checkpoint from Hugging Face, installs dependencies, and generates files in NCNN format in `model/`.
+This command downloads the FireRedVAD checkpoint from Hugging Face, installs dependencies, and generates
+the model in the NNEF format and the CMVN files in `model/`. It needs [uv](https://docs.astral.sh/uv/).
+
+The last version with the NCNN engine is [`v1.0`](https://github.com/grikdotnet/nVAD/tree/v1.0). The FireRedVAD weights in the
+NCNN format are in the [Hugging Face](https://huggingface.co/grikdotnet/FireRedVAD-ncnn) repository.
 
 ## Models and data
 
-- `model/`: the converted fp32 NCNN model
-  (`firered_vad_non_stream.ncnn.param`, `.ncnn.bin`) and CMVN statistics
+- `model/`: the converted fp32 model in the NNEF format
+  (`firered_vad_non_stream.nnef.tar`) and CMVN statistics
   (`cmvn_means.bin`, `cmvn_istd.bin`). `model/SOURCE.md` records the Hugging
   Face revision and checksums.
 - `scripts/convert_model.sh` downloads `model/pytorch/`: the original weights.

@@ -1,0 +1,17 @@
+Licenses of the third-party code in the nvad program
+
+The program contains the crates listed below. It also contains the Rust standard
+library, Copyright The Rust Project Contributors, licensed under Apache-2.0 OR MIT
+(https://github.com/rust-lang/rust).
+{{#each licenses}}
+
+================================================================================
+{{{name}}} ({{{id}}})
+
+Used by:
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}}  {{{crate.repository}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

@@ -1,0 +1,18 @@
+[package]
+name = "nvad"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.91"
+description = "FireRedVAD voice activity detection in one self-contained program"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+# The same version as in scripts/convert_model.sh.
+tract = { version = "=0.23.12", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+panic = "abort"

@@ -1,20 +1,20 @@
-nVAD: voice activity detection with the FireRedVAD model on NCNN
+nVAD: voice activity detection with the FireRedVAD model
 Copyright 2026 Grigori Kochanov
 
 This project is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This project includes third-party material:
 
-1. FireRedVAD (model weights, CMVN statistics, model code, NCNN runtime parts)
+1. FireRedVAD (model weights, CMVN statistics, model code, audio frontend)
    Copyright 2026 Xiaohongshu (FireRedTeam)
    License: Apache License 2.0 (LICENSE)
    Source: https://github.com/FireRedTeam/FireRedVAD
            https://huggingface.co/FireRedTeam/FireRedVAD
-   Files:  model/ (NCNN conversion of the FireRedVAD VAD weights and CMVN;
+   Files:  model/ (NNEF conversion of the FireRedVAD VAD weights and CMVN;
              the original weights are downloaded to model/pytorch/, not included)
            nvad/fireredvad/ (model definition)
-           src/frontend/ (WAV reader, FFT and fbank frontend;
-             originally by Binbin Zhang, 2017)
+           src/wav.rs, src/fft.rs, src/fbank.rs (WAV reader, FFT and fbank
+             frontend; translated to Rust, originally in C++ by Binbin Zhang, 2017)
 
 2. AMI Meeting Corpus excerpt (not in git: GitHub release sample-v1,
    downloaded to sample/ by scripts/fetch_sample.sh)
@@ -25,3 +25,10 @@ This project includes third-party material:
    Changes: two-minute excerpt of meeting EN2003a (Mix-Headset), converted to
             mono 16 kHz 16-bit PCM, with reference segmentation derived from
             the AMI annotation (manifest.json). See sample/source.json.
+
+3. Rust crates (not in git: downloaded by Cargo, linked into the program),
+   including the tract inference engine
+   Copyright the authors of each crate
+   License: see LICENSES-third-party.txt in the release packages
+   Source: Cargo.lock lists the crates and versions
+           https://github.com/sonos/tract

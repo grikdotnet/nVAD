@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WAV = ROOT / "sample" / "prepared.wav"
 MANIFEST = ROOT / "sample" / "manifest.json"
 RAW_REFERENCE = ROOT / "tests" / "data" / "prepared_segments.json"
-# NVAD_EXECUTABLE selects another build, e.g. the sanitizer build.
+# NVAD_EXECUTABLE selects another build, e.g. target/debug/nvad.
 EXECUTABLE = Path(os.environ.get("NVAD_EXECUTABLE", DEFAULT_EXECUTABLE))
 # Measured: 0.9973, 0.9879, 0.9926, 0.9144, 0.9634, 0.000 s.
 ACCEPTANCE_GATES = {
