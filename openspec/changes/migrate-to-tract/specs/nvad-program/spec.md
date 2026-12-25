@@ -15,11 +15,11 @@ The program SHALL be one executable file, `build/nvad` (`build\nvad.exe` on Wind
 - **THEN** no entry is `msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` or `api-ms-win-crt-*.dll`, and every entry is a DLL that comes with Windows
 
 ### Requirement: Results match the PyTorch model
-For the same WAV and options, the speech probability of each frame SHALL differ by at most 0.0001 from the reference values in `tests/data/`. The reference values are the output of the original PyTorch model for `sample/prepared.wav`, with the default gain and with `--no-gain`. The input of the PyTorch model SHALL be the normalized features of C++ `v1.0`, built without joining multiplication and addition into one operation. The number of frames SHALL be equal.
+For the same WAV and options, the speech probability of each frame SHALL differ by at most 0.00002 from the reference values in `tests/data/`. The reference values are the output of the original PyTorch model for `sample/prepared.wav`, with the default gain and with `--no-gain`. The input of the PyTorch model SHALL be the normalized features of C++ `v1.0`, built without joining multiplication and addition into one operation. The number of frames SHALL be equal.
 
 #### Scenario: Default gain
 - **WHEN** the program runs on `sample/prepared.wav` with `--probabilities-only`
-- **THEN** it prints one line per reference value, and every probability is within 0.0001 of its reference value
+- **THEN** it prints one line per reference value, and every probability is within 0.00002 of its reference value
 
 ## MODIFIED Requirements
 
@@ -28,7 +28,7 @@ The build SHALL embed three files into `nvad`: the model `firered_vad_non_stream
 
 #### Scenario: Gain off reproduces the old output
 - **WHEN** the program runs on `sample/prepared.wav` with `--probabilities-only --no-gain`
-- **THEN** it prints one line per reference value for `--no-gain`, and every probability is within 0.0001 of its reference value
+- **THEN** it prints one line per reference value for `--no-gain`, and every probability is within 0.00002 of its reference value
 
 #### Scenario: Model change triggers a rebuild
 - **WHEN** one of the three model files gets a newer modification time and the build runs again

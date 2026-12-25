@@ -13,19 +13,19 @@ the compiler checks memory access, and there is no separate sanitizer build.
 
 ## Quick start
 
-Build everything and run all tests:
-
-```sh
-sh scripts/setup.sh
-```
-
-The script runs the Rust unit tests, builds `build/nvad`, and then runs all
-Python tests.
-
-To also run the acceptance and reference tests, download the sample first:
+Download the sample for the acceptance and reference tests. Without the sample,
+these tests are skipped:
 
 ```sh
 sh scripts/fetch_sample.sh
+```
+
+Build `build/nvad`, then run the Rust tests and the Python tests:
+
+```sh
+sh scripts/setup.sh
+cargo test --locked
+python3 -m unittest discover -s tests -v
 ```
 
 ## Running tests separately
@@ -53,9 +53,6 @@ One Python test file:
 ```sh
 python3 -m unittest discover -s tests -p test_nvad_cli.py -v
 ```
-
-Set the `PYTHON` environment variable to use another interpreter in
-`scripts/setup.sh`, for example `PYTHON=.venv/bin/python`.
 
 ## Rust unit tests
 
@@ -122,7 +119,7 @@ NVAD_EXECUTABLE=target/release/nvad python3 -m unittest discover -s tests
 `tests/test_reference.py` runs the program on `sample/prepared.wav` with and
 without gain, and compares each probability with the output of the original
 PyTorch model in `tests/data/prepared_probabilities.f32` and
-`prepared_probabilities_no_gain.f32`. The largest allowed difference is 0.0001;
+`prepared_probabilities_no_gain.f32`. The largest allowed difference is 0.00002;
 the test prints the measured one. It is skipped when `sample/` is missing.
 
 The input of the PyTorch model was made by the C++ version of the program (tag

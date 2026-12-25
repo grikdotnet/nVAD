@@ -6,5 +6,3 @@
 *.tar binary
 *.wav binary
 *.sh text eol=lf
-# Embedded into the program: the same bytes on all systems.
-*.param text eol=lf

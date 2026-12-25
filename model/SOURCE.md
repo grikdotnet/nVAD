@@ -1,27 +1,18 @@
 # Model source
 
-## Converted NCNN model (stored in git)
+## Converted NNEF model (stored in git)
 
-`model/` holds the fp32 NCNN conversion of the FireRedVAD non-streaming `VAD`
-model and its CMVN statistics. `scripts/convert_model.sh` regenerates the CMVN
-files from the original weights. The tag `v1.0` has the script that made the
-NCNN files.
+`model/` holds the fp32 NNEF conversion of the FireRedVAD non-streaming `VAD`
+model and its CMVN statistics. `scripts/convert_model.sh` regenerates these
+files from the original weights.
 
 ```
-e8857e956f9f8b86a6ef741ab8ab70c83ee5051e2078d7854f1c6618f9dbd0c9  firered_vad_non_stream.ncnn.param
-c58c3fae3cc083d7686b8508b08d436791e29da3d2b0c9687b42193eecc671a0  firered_vad_non_stream.ncnn.bin
+1cc2edfcfe21e2c2ed19c2e1f9c08ef30f8bc165fa2fda8ddebb93abe9a06965  firered_vad_non_stream.nnef.tar
 3c80c1c51be7d363f1d64a1d52687df163f60a060384058a83422a22bd80b5c7  cmvn_means.bin
 0f577337a74e728118f323ea6a64d269de85d29d40f4a60b57cabc960ca13add  cmvn_istd.bin
 ```
 
-## Converted NNEF model (stored in git)
-
-The Rust program uses this file, with the same CMVN files as above.
-`scripts/convert_model.sh` regenerates it.
-
-```
-1cc2edfcfe21e2c2ed19c2e1f9c08ef30f8bc165fa2fda8ddebb93abe9a06965  firered_vad_non_stream.nnef.tar
-```
+The tag `v1.0` has the model in the NCNN format, which the program used before.
 
 ## Original weights (not stored in git)
 

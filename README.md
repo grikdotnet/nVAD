@@ -22,7 +22,7 @@ The share of frames that were wrongly marked as speech increased from 0.18% with
 
 ### Convenience
 
-A voice activity detection model is only about 3 MB, but it usually needs a much larger runtime: over 600 MB for PyTorch or over 100 MB for ONNX Runtime. This solution is written in Rust. It embeds the [tract](https://github.com/sonos/tract) inference engine, the FireRedVAD model, and an application for adaptive volume adjustment. 
+A voice activity detection model is only about 3 MB, but it usually needs a large runtime: over 600 MB for PyTorch or over 100 MB for ONNX Runtime. This solution embeds the [tract](https://github.com/sonos/tract) inference engine, the FireRedVAD model, and an application for adaptive volume adjustment. 
 
 The program reads WAV files with a 16 kHz sample rate in these encodings:
 
@@ -38,38 +38,30 @@ A file with another sample rate is rejected with an error. 24-bit PCM and compre
 
 ### System resources
 
-The executable file size is about 15 MB.
+The file size is about 15-18 MB on macOS, Windows or Linux.
 
-The sound recording is processed as a whole in one CPU thread. The memory consumption depends on the duration of the recording. 
+The sound recording is processed as a whole in one CPU thread. The memory consumption depends on the recording duration. 
 
-Measurements of processing of a 43-minute recording:
+Measurement of processing of a 43-minute recording:
 
-* Time: 2.6 seconds (RTFx 1000) with Apple M5
-* Peak memory footprint: 1.0 GB of RAM
+* 2.5 seconds (RTFx 1000) with Apple M5, 7.6 seconds (RTFx 344) with Intel I7 gen. 13
+* Peak memory footprint: 654 MB of RAM (980 MB in macOS with MallocLargeCache)
 
 ## One-command setup
 
-Prerequisites: macOS or Linux, [Rust](https://rustup.rs/) 1.91+, a C compiler
-(Rust uses its linker), and Python 3.9+. With `rustup`, Cargo installs the Rust version
-from `rust-toolchain.toml` automatically. The runtime tools use only the Python standard library.
+Prerequisites: macOS or Linux, [Rust](https://rustup.rs/) 1.91+, and a C compiler.
+The segmentation tool `nvad.run` also needs Python 3.9+.
 
 ```sh
 sh scripts/setup.sh
 ```
 
-`scripts/setup.sh` runs the Rust unit tests, builds the inference program `build/nvad`,
-and runs the Python tests. The first build downloads the Rust packages listed in
-`Cargo.lock` from crates.io.
-
-Without the sample recording, the acceptance test is skipped. To download the sample, run:
-
-```sh
-sh scripts/fetch_sample.sh
-```
+`scripts/setup.sh` builds the inference program `build/nvad`. The first build downloads
+the Rust packages listed in `Cargo.lock` from crates.io.
 
 ## Building on Windows
 
-Prerequisites: Visual Studio or Visual Studio Build Tools with the
+Prerequisites: Visual Studio Build Tools with the
 "Desktop development with C++" workload, and [Rust](https://rustup.rs/) 1.91+.
 Run these commands in PowerShell from the repository root:
 
@@ -183,17 +175,11 @@ segments = detect_speech("my.wav", gain=False)
 
 ## Testing
 
-See [docs/testing.md](docs/testing.md): Rust unit tests, Python unit tests,
-integration, reference and acceptance tests.
-
-`scripts/fetch_sample.sh` downloads a two-minute AMI recording
-from the
-GitHub release `sample-v1` into `sample/` and checks SHA-256.
+See [docs/testing.md](docs/testing.md).
 
 ## Building with another model
 
-The build embeds three files from `model/`: `firered_vad_non_stream.nnef.tar`,
-`cmvn_means.bin` and `cmvn_istd.bin`. To embed files with the same names from another directory,
+The build embeds the `model/` files. To embed files from another directory,
 set the environment variable `FIRERED_MODEL_DIR` to its absolute path:
 
 ```sh

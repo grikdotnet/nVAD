@@ -25,8 +25,9 @@ WAV = ROOT / "sample" / "prepared.wav"
 REFERENCE = ROOT / "tests" / "data" / "prepared_probabilities.f32"
 REFERENCE_NO_GAIN = ROOT / "tests" / "data" / "prepared_probabilities_no_gain.f32"
 EXECUTABLE = Path(os.environ.get("NVAD_EXECUTABLE", DEFAULT_EXECUTABLE))
-# Largest allowed difference of one probability.
-LIMIT = 0.0001
+# Largest allowed difference of one probability: about 10 times the largest
+# measured difference on the five release platforms.
+LIMIT = 0.00002
 
 
 def read_floats(path):

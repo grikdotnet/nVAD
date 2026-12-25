@@ -19,7 +19,7 @@ The project creates one build: NNEF only, optimized for speed, with thin link-ti
 **Goals:**
 
 - tract runs the model instead of NCNN, and the whole program is written in Rust.
-- The command line, messages and output format stay the same, and each probability stays within 0.0001 of the PyTorch model.
+- The command line, messages and output format stay the same, and each probability stays within 0.00002 of the PyTorch model.
 - The program is still one self-contained file on all five release platforms.
 - No `unsafe` code in the project's own Rust code.
 
@@ -66,7 +66,7 @@ No crates are used for WAV, FFT or features. The current code is small and has t
 
 If a target is exceeded, find the cause before the next stage starts. If the cause is only rounding, record it and continue. If a limit is exceeded, stop and report the numbers. Do not raise a target or a limit without the user's decision.
 
-After all five platforms pass, the permanent limit for probabilities is set to about 10 times the largest measured difference, but not above 1e-4. A tighter limit finds small porting errors; the factor of 10 leaves room for rounding on other processors.
+After all five platforms passed, the permanent limit for probabilities was set to 0.00002: 10 times the largest measured difference (1.01e-6), rounded up to one digit. A tighter limit finds small porting errors; the factor of 10 leaves room for rounding on other processors.
 
 ### 3. Model format: NNEF
 
@@ -79,7 +79,7 @@ Rejected alternative: embed the ONNX file. It needs no conversion step, but the 
 - `Cargo.lock` is in git, and scripts build with `--locked`.
 - `rust-toolchain.toml` pins the Rust version. `Cargo.toml` states the minimum, 1.91.
 - Release profile: `opt-level = 3`, `lto = "thin"`, `strip = true`, `panic = "abort"`.
-- `scripts/setup.sh` runs the Rust tests, builds, copies `target/release/nvad` to `build/nvad`, and runs the Python tests. The path `build/nvad` stays because `nvad.run` and users depend on it.
+- `scripts/setup.sh` only builds, and copies `target/release/nvad` to `build/nvad`. The tests are separate commands: `cargo test --locked` and `python3 -m unittest discover -s tests`. The workflow runs all three. The path `build/nvad` stays because `nvad.run` and users depend on it.
 - `.cargo/config.toml` sets static linking of the C runtime for Windows. `.gitignore` ignores all names that start with a dot, so it needs an exception for `.cargo/`. It also needs `target/`.
 - `build.rs` reads `FIRERED_MODEL_DIR` and tells Cargo to run again when this variable or one of the three files changes.
 

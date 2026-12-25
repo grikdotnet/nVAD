@@ -8,17 +8,17 @@
 __pycache__/
 *.pyc
 
-# Build directory: CMake build, NCNN sources, conversion intermediates
+# The built program and conversion intermediates
 build/
-build-sanitize/
 
 # Rust build directory
 target/
 
 experiments/
 
-# Built NCNN install (scripts/build_ncnn.sh)
-runtime/ncnn/
+# Local build folders of the previous version (tag v1.0)
+build-sanitize/
+runtime/
 
 # Original FireRedVAD weights: kept locally, downloaded by scripts/convert_model.sh
 model/pytorch/
