@@ -1,0 +1,15 @@
+# Settings of cargo-about: it writes the licenses of the crates in Cargo.lock to
+# LICENSES-third-party.txt for the release packages (.github/workflows/build.yml).
+# A crate with another license stops the workflow.
+accepted = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+# The systems of the release packages.
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+ignore-dev-dependencies = true
+# nVAD itself has publish = false; its license is in LICENSE.
+private = { ignore = true }

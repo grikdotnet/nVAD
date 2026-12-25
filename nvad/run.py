@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Detect speech segments in a WAV file with FireRedVAD running on NCNN.
+"""Detect speech segments in a WAV file with the FireRedVAD model.
 
 Command line:
     python3 -m nvad.run my.wav [options]
@@ -47,7 +47,7 @@ DEFAULT_OPTIONS = {
 def read_wav_info(path):
     """Read the WAV header, check that the program accepts the file, and return its parameters.
 
-    Accepted, as in the program (src/frontend/wav.h): 16 kHz; PCM 8/16/32-bit
+    Accepted, as in the program (src/wav.rs): 16 kHz; PCM 8/16/32-bit
     or IEEE float 32-bit, also inside WAVE_FORMAT_EXTENSIBLE; any number of
     channels. total_samples counts samples per channel.
     """
@@ -97,7 +97,7 @@ def read_wav_info(path):
     }
 
 
-def run_ncnn(executable, wav_path, gain=True):
+def run_program(executable, wav_path, gain=True):
     """Run the inference program and return the speech probability of each 10 ms frame.
 
     gain=False passes --no-gain: the program then does not raise quiet input.
@@ -116,10 +116,10 @@ def run_ncnn(executable, wav_path, gain=True):
             continue
         index = int(match.group(1))
         if index != len(probabilities):
-            raise RuntimeError("non-contiguous NCNN frame index {}".format(index))
+            raise RuntimeError("non-contiguous frame index {}".format(index))
         probabilities.append(float(match.group(2)))
     if not probabilities:
-        raise RuntimeError("NCNN emitted no probabilities")
+        raise RuntimeError("the program printed no probabilities")
     return probabilities
 
 
@@ -170,7 +170,7 @@ def detect_speech(wav_path, executable=DEFAULT_EXECUTABLE, gain=True, frames=Fal
     config = postprocess_config(**dict(DEFAULT_OPTIONS, **options))
 
     info = read_wav_info(wav_path)
-    probabilities = run_ncnn(executable, wav_path, gain)
+    probabilities = run_program(executable, wav_path, gain)
     expected_frames = 1 + (info["total_samples"] - 400) // 160
     if len(probabilities) != expected_frames:
         raise RuntimeError("expected {} frames, got {}".format(expected_frames, len(probabilities)))

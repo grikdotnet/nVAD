@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Optional: regenerate the NCNN model in model/ from the original FireRedVAD weights.
+# Optional: regenerate the NNEF model in model/ from the original FireRedVAD weights.
 # Downloads the pinned VAD checkpoint from Hugging Face, checks SHA-256,
 # installs the converter dependencies into .venv, and runs the conversion.
 set -eu
@@ -43,7 +43,7 @@ uv pip install --python "$VENV_DIR/bin/python" \
   "torch>=2.0" \
   "onnx>=1.14" \
   "kaldiio>=2.18" \
-  "pnnx==20261020"
+  "tract==0.23.12"
 
 cd "$ROOT_DIR"
-PATH="$VENV_DIR/bin:$PATH" "$VENV_DIR/bin/python" -m nvad.convert_to_ncnn
+"$VENV_DIR/bin/python" -m nvad.convert_model

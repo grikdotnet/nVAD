@@ -1,6 +1,6 @@
-"""Tests of the real inference program build/nvad (src/nvad.cpp).
+"""Tests of the real inference program build/nvad (src/cli.rs).
 
-NVAD_EXECUTABLE selects another build, e.g. the sanitizer build.
+NVAD_EXECUTABLE selects another build, e.g. target/debug/nvad.
 
 The tests run the program on small generated WAV files; the model is embedded
 in the program. They are skipped when the program has not been built.
@@ -184,6 +184,20 @@ class FireRedVadProgramTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60, cwd=alone)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, expected.stdout)
+
+    def test_closed_output_pipe_is_not_an_error(self):
+        wav = self.wav([0] * 32_000)
+        for args in ([wav], [wav, "--probabilities-only"], ["--help"]):
+            with self.subTest(args=args):
+                reader, writer = os.pipe()
+                os.close(reader)
+                try:
+                    result = subprocess.run([str(EXECUTABLE)] + [str(a) for a in args],
+                                            stdout=writer, stderr=subprocess.PIPE, timeout=60)
+                finally:
+                    os.close(writer)
+                self.assertEqual(result.stderr, b"")
+                self.assertEqual(result.returncode, 0)
 
     def test_rejects_audio_shorter_than_one_frame(self):
         result = self.run_program(self.wav([0] * 399))

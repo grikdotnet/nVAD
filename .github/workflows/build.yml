@@ -14,13 +14,43 @@ permissions:
   contents: read
 
 env:
-  # Used by the NCNN build, the cache key and the NCNN license download.
-  NCNN_VERSION: "20261020"
+  CARGO_ABOUT_VERSION: "0.9.3"
   # The oldest macOS that can run the program. Ignored on other systems.
   MACOSX_DEPLOYMENT_TARGET: "11.0"
 
 jobs:
+  # One file for all systems: about.toml lists them.
+  licenses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache cargo-about
+        id: cargo-about
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-about
+          key: cargo-about-${{ env.CARGO_ABOUT_VERSION }}-${{ runner.os }}
+
+      - name: Install cargo-about
+        if: steps.cargo-about.outputs.cache-hit != 'true'
+        # In another directory: the pinned Rust version is only for this project.
+        working-directory: ${{ runner.temp }}
+        run: cargo install cargo-about --locked --features cli --version "$CARGO_ABOUT_VERSION"
+
+      - name: Collect the licenses of the crates
+        # Fails when a crate has a license that is not in about.toml.
+        run: cargo about generate --locked --fail -o LICENSES-third-party.txt about.hbs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: licenses
+          path: LICENSES-third-party.txt
+          if-no-files-found: error
+
   build:
+    needs: licenses
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -40,11 +70,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache NCNN
+      - name: Cache the crates and their build
         uses: actions/cache@v6
         with:
-          path: runtime/ncnn
-          key: ncnn-${{ env.NCNN_VERSION }}-${{ matrix.runner }}-${{ hashFiles('scripts/build_ncnn.*') }}
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ matrix.runner }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
+
+      - name: Install the Rust version from rust-toolchain.toml
+        run: rustup toolchain install
 
       - name: Download the sample for the acceptance test
         run: |
@@ -53,7 +88,10 @@ jobs:
 
       - name: Build and test
         if: runner.os != 'Windows'
-        run: sh scripts/setup.sh
+        run: |
+          sh scripts/setup.sh
+          cargo test --locked
+          python3 -m unittest discover -s tests -v
 
       - name: Build and test (Windows)
         if: runner.os == 'Windows'
@@ -61,13 +99,16 @@ jobs:
         run: |
           # Stop when any program fails, not only the last one.
           $PSNativeCommandUseErrorActionPreference = $true
-          if (-not (Test-Path runtime/ncnn/lib)) {
-            ./scripts/build_ncnn.ps1 $env:NCNN_VERSION
-          }
-          cmake -S . -B build
-          cmake --build build --config Release --parallel
-          ctest --test-dir build -C Release --output-on-failure
+          cargo build --release --locked
+          New-Item -ItemType Directory -Force build | Out-Null
+          Copy-Item target/release/nvad.exe build/
+          cargo test --locked
           python -m unittest discover -s tests -v
+
+      # The crates are linked into the program, so their licenses go with it.
+      - uses: actions/download-artifact@v8
+        with:
+          name: licenses
 
       - name: Package
         env:
@@ -76,10 +117,7 @@ jobs:
           mkdir -p "dist/$PACKAGE"
           PROGRAM=build/nvad
           if [ "$RUNNER_OS" = Windows ]; then PROGRAM=build/nvad.exe; fi
-          cp "$PROGRAM" LICENSE NOTICE README.md "dist/$PACKAGE/"
-          # NCNN is linked into the program, so its license goes with it.
-          curl -fL --retry 3 -o "dist/$PACKAGE/LICENSE-ncnn.txt" \
-            "https://raw.githubusercontent.com/Tencent/ncnn/$NCNN_VERSION/LICENSE.txt"
+          cp "$PROGRAM" LICENSE NOTICE README.md LICENSES-third-party.txt "dist/$PACKAGE/"
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
             7z a "$PACKAGE.zip" "$PACKAGE"
@@ -106,6 +144,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: nvad-*
           merge-multiple: true
 
       - name: Attach the programs to the release

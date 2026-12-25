@@ -2,7 +2,7 @@
 *.pth.tar binary
 *.ark binary
 *.bin binary
+*.f32 binary
+*.tar binary
 *.wav binary
 *.sh text eol=lf
-# Embedded into the program: the same bytes on all systems.
-*.param text eol=lf

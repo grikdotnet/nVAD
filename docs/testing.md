@@ -4,53 +4,42 @@ The project has three groups of tests:
 
 | Group | Language | What it checks | Needs |
 |---|---|---|---|
-| C++ unit tests | C++ | WAV reader, FFT, fbank features, CMVN | CMake, a C++ compiler |
+| Rust unit tests | Rust | WAV reader, FFT, fbank features, gain, CMVN, model, command-line options | Rust |
 | Python unit tests | Python | Command-line wrapper, post-processing, evaluation helpers | Python 3 |
-| Integration tests | Python | The real `build/nvad` program with the real model | Built program; the sample for the acceptance test |
+| Integration tests | Python | The real `build/nvad` program with the real model, and the build | Built program, Rust; the sample for the acceptance and reference tests |
 
-A sanitizer build runs the C++ unit tests and the integration tests again with
-memory and undefined-behaviour checks, and checks for memory leaks.
+The Rust code of the project has no `unsafe` blocks (`#![forbid(unsafe_code)]`), so
+the compiler checks memory access, and there is no separate sanitizer build.
 
 ## Quick start
 
-Build everything and run all tests:
-
-```sh
-sh scripts/setup.sh
-```
-
-The script builds NCNN (once), builds `build/nvad` and
-`build/nvad_unit_tests`, runs the C++ unit tests with `ctest`, and then
-runs all Python tests.
-
-To also run the acceptance test, download the sample first:
+Download the sample for the acceptance and reference tests. Without the sample,
+these tests are skipped:
 
 ```sh
 sh scripts/fetch_sample.sh
 ```
 
+Build `build/nvad`, then run the Rust tests and the Python tests:
+
+```sh
+sh scripts/setup.sh
+cargo test --locked
+python3 -m unittest discover -s tests -v
+```
+
 ## Running tests separately
 
-C++ unit tests:
+Rust unit tests:
 
 ```sh
-cmake --build build
-ctest --test-dir build --output-on-failure
+cargo test --locked
 ```
 
-C++ unit tests on Windows, in PowerShell. First build NCNN as described in
-[Building on Windows](../README.md#building-on-windows), then run:
-
-```powershell
-cmake -S . -B build
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-```
-
-Run only the C++ tests whose names contain a word, for example `wav`:
+Run only the Rust tests whose names contain a word, for example `wav`:
 
 ```sh
-build/nvad_unit_tests wav
+cargo test --locked wav
 ```
 
 All Python tests (unit and integration):
@@ -65,42 +54,20 @@ One Python test file:
 python3 -m unittest discover -s tests -p test_nvad_cli.py -v
 ```
 
-Sanitizer build and leak check:
+## Rust unit tests
 
-```sh
-sh scripts/test_sanitize.sh
-```
+Location: at the end of each file in `src/`. `build.rs` embeds the model files
+into the test program too.
 
-Set the `PYTHON` environment variable to use another interpreter, for example
-`PYTHON=.venv/bin/python`.
-
-## C++ unit tests
-
-Location: `tests/cpp/`. They build into one program,
-`nvad_unit_tests`. They do not need NCNN or the model, except one test
-that reads the CMVN files in `model/`.
-
-| File | Code under test | Main checks |
-|---|---|---|
-| `test_fft.cpp` | `src/frontend/fft.cc` | Lookup tables; result equals a direct DFT (8 and 512 points); impulse and cosine inputs; inverse transform round trip |
-| `test_fbank.cpp` | `src/frontend/fbank.h` | Frame count; mel scale; silence and constant input give the log floor; a tone peaks in the expected mel bin; 2× amplitude adds log 4; a frame depends only on its own samples; repeated calls give the same result |
-| `test_wav.cpp` | `src/frontend/wav.h` | PCM 8/16/32-bit and float 32-bit, including `WAVE_FORMAT_EXTENSIBLE`; all encodings of one signal give the same samples; stereo is averaged to mono; extra and odd-sized chunks are skipped; 18-byte `fmt` chunk; truncated, malformed and unsupported files are rejected |
-| `test_cmvn.cpp` | `src/cmvn.h` | Reading float32 files; rejecting missing and partial files; the model CMVN files have 80 values; normalization formula |
-
-The tests use a small built-in harness, `tests/cpp/test_harness.h`, instead of
-an external framework, so the build downloads nothing:
-
-- `TEST(name) { ... }` defines a test.
-- `CHECK(cond)`, `CHECK_EQ(a, b)` and `CHECK_NEAR(a, b, tol)` report a failure
-  and let the test continue.
-- `testing::temp_dir()` returns the directory for temporary files (`$TMPDIR`,
-  or `/tmp`).
-
-To add a test file, create `tests/cpp/test_<name>.cpp` and add it to the
-`nvad_unit_tests` source list in `CMakeLists.txt`.
-
-The CMake option `FIRERED_BUILD_TESTS` (default `ON`) controls whether the unit
-tests are built.
+| File | Main checks |
+|---|---|
+| `src/fft.rs` | Lookup tables; result equals a direct DFT (8 and 512 points); impulse and cosine inputs; inverse transform round trip |
+| `src/fbank.rs` | Frame count; mel scale; silence and constant input give the log floor; a tone peaks in the expected mel bin; 2× amplitude adds log 4; a frame depends only on its own samples; repeated calls give the same result |
+| `src/wav.rs` | PCM 8/16/32-bit and float 32-bit, including `WAVE_FORMAT_EXTENSIBLE`; all encodings of one signal give the same samples; stereo is averaged to mono; extra and odd-sized chunks are skipped; 18-byte `fmt` chunk; truncated, malformed and unsupported files are rejected |
+| `src/gain.rs` | Signal level; valid and invalid settings; target gain; attack and release; first frame; the offset added to the features |
+| `src/cmvn.rs` | Parsing float32 values; rejecting partial data; the model CMVN files have 80 values; normalization formula |
+| `src/model.rs` | One probability between 0 and 1 per frame, for 1 to 100 frames |
+| `src/cli.rs` | Options, defaults and error messages; number format; help text |
 
 ## Python unit tests
 
@@ -130,16 +97,35 @@ on small generated WAV files. It checks:
 - `detect_speech` accepts the same encodings as the program (8-bit, float,
   `WAVE_FORMAT_EXTENSIBLE`, stereo);
 - the error message and exit code 1 for each error: no arguments, missing WAV,
-  audio shorter than one frame, missing CMVN files, missing model files.
+  audio shorter than one frame;
+- a closed output pipe, for example with `| head`, is not an error.
 
-**`test_acceptance.py`** is described in the next section.
+**`test_self_contained.py`** checks that `build/nvad` uses only libraries of the
+operating system. It also runs `cargo build` with changed copies of `model/`:
+the build fails when a file is missing or a CMVN file has a wrong size, and
+builds the program again when a file is newer.
 
-`NVAD_EXECUTABLE` selects another build of the program for both files,
-for example:
+**`test_reference.py`** and **`test_acceptance.py`** are described in the next sections.
+
+`NVAD_EXECUTABLE` selects another build of the program for `test_nvad_cli.py`,
+`test_reference.py` and `test_acceptance.py`, for example:
 
 ```sh
-NVAD_EXECUTABLE=build-sanitize/nvad python3 -m unittest discover -s tests
+NVAD_EXECUTABLE=target/release/nvad python3 -m unittest discover -s tests
 ```
+
+## Reference test
+
+`tests/test_reference.py` runs the program on `sample/prepared.wav` with and
+without gain, and compares each probability with the output of the original
+PyTorch model in `tests/data/prepared_probabilities.f32` and
+`prepared_probabilities_no_gain.f32`. The largest allowed difference is 0.00002;
+the test prints the measured one. It is skipped when `sample/` is missing.
+
+The input of the PyTorch model was made by the C++ version of the program (tag
+`v1.0`), built with `-ffp-contract=off`: the compiler then does not join
+multiplication and addition into one operation. The features of the Rust
+program are bit-identical to that build on ARM.
 
 ## Acceptance test
 
@@ -172,34 +158,7 @@ The test passes when (`ACCEPTANCE_GATES` in `tests/test_acceptance.py`):
 The current result (gain on): precision 0.9973, recall 0.9879, F1 0.9926,
 silence recall 0.9144, raw endpoint error 0. The test prints these values on each run.
 
-To check another NCNN version, build against it and run this test.
-
-## Sanitizer build and leak check
-
-`scripts/test_sanitize.sh` does the following:
-
-1. Builds `nvad` and the unit tests into `build-sanitize/` with
-   AddressSanitizer and UndefinedBehaviorSanitizer (CMake option
-   `FIRERED_SANITIZE=ON`).
-2. Runs the C++ unit tests.
-3. Runs `test_nvad_cli.py` and `test_acceptance.py` against
-   `build-sanitize/nvad`.
-4. Checks for memory leaks:
-   - **Linux:** LeakSanitizer runs as part of AddressSanitizer in steps 2 and 3.
-   - **macOS:** LeakSanitizer is not available. The script builds an
-     uninstrumented debug copy into `build-sanitize/plain/`, signs it with the
-     `get-task-allow` entitlement, and runs the unit tests and the program
-     under the system `leaks --atExit` tool. Reports are saved as
-     `build-sanitize/plain/leaks_*.txt`.
-
-Any sanitizer report makes the program exit with code 23, so the tests fail.
-Normal errors use exit code 1, so they cannot hide a sanitizer report.
-
-NCNN itself is not built with sanitizers. Errors inside NCNN are found only when
-our code touches the bad memory; NCNN leaks are found by the leak check.
-
-The debug binaries in `build-sanitize/plain/` are signed so that tools can read
-their memory. Do not ship them.
+After an update of `tract`, run this test and the reference test.
 
 ## Terms
 
@@ -209,12 +168,5 @@ their memory. Do not ship them.
   real program with the real model.
 - **Acceptance test:** an integration test on real data with pass/fail
   thresholds for quality.
-- **AddressSanitizer (ASan):** compiler checks that stop the program on
-  out-of-bounds memory access, use after free, and similar errors.
-- **UndefinedBehaviorSanitizer (UBSan):** compiler checks for undefined
-  behaviour such as signed integer overflow.
-- **LeakSanitizer (LSan):** the memory-leak checker inside ASan.
 - **CMVN:** normalization of features with stored means and inverse standard
   deviations (`model/cmvn_*.bin`).
-- **Entitlement:** a permission written into a macOS binary's signature.
-  `get-task-allow` lets tools such as `leaks` read the process memory.

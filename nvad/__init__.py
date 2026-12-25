@@ -1,1 +1,1 @@
-"""nVAD: FireRedVAD on NCNN, segmentation and tooling."""
+"""nVAD: FireRedVAD in one program, segmentation and tooling."""
